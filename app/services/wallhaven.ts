@@ -1,6 +1,6 @@
 import axios from 'axios';
-import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 // Types
 export interface Uploader {
@@ -33,7 +33,7 @@ export interface WallpaperPreview {
   favorites: number;
   source: string;
   purity: 'sfw';
-  category: string;
+  category: string; // "general", "anime", "people"
   dimension_x: number;
   dimension_y: number;
   resolution: string;
@@ -66,14 +66,14 @@ export interface WallhavenSearchResponse {
 
 export interface SearchParams {
   q?: string;
-  categories?: string;
-  purity?: '100';
+  categories?: string; // 100/110/111 - General/Anime/People
+  purity?: '100'; // Hardcoded strictly to SFW
   sorting?: 'date_added' | 'relevance' | 'random' | 'views' | 'favorites' | 'toplist';
   order?: 'desc' | 'asc';
   topRange?: '1d' | '3d' | '1w' | '1M' | '3M' | '6M' | '1y';
   atleast?: string;
   resolutions?: string;
-  ratios?: string;
+  ratios?: string; // Defaulted to all portrait ratios
   colors?: string;
   page?: number;
   seed?: string;
@@ -97,164 +97,115 @@ export interface UserSettings {
   user_blacklist: string[];
 }
 
-const DEFAULT_PORTRAIT_RATIOS = '9x16,10x16,9x18';
+// Matches all vertical wallpapers (9:16, 9:19.5, 9:20, 2:3, 3:4, etc.)
+const DEFAULT_PORTRAIT_RATIOS = 'portrait';
 
-// Public CORS proxies used on web only
-const CORS_PROXIES = [
-  'https://corsproxy.io/?',
-  'https://api.allorigins.win/raw?url=',
-  'https://api.codetabs.com/v1/proxy?quest=',
+const isWeb = Platform.OS === 'web';
+const isClient = typeof window !== 'undefined';
+
+const WEB_CORS_PROXIES = [
+  (targetUrl: string) => `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`,
+  (targetUrl: string) => `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
 ];
 
-// Web-only fallback wallpapers when all CORS proxies fail
 const WEB_FALLBACK_WALLPAPERS: WallpaperPreview[] = [
   {
-    id: 'web-fallback-1',
-    url: 'https://wallhaven.cc',
-    short_url: 'https://whvn.cc/fallback1',
-    views: 1240,
-    favorites: 320,
-    source: 'Web Fallback',
+    id: 'fallback-1',
+    url: 'https://unsplash.com/photos/1579546929518',
+    short_url: 'https://unsplash.com',
+    views: 12400,
+    favorites: 840,
+    source: '',
     purity: 'sfw',
     category: 'general',
     dimension_x: 1080,
     dimension_y: 1920,
     resolution: '1080x1920',
     ratio: '0.56',
-    file_size: 420000,
+    file_size: 1450000,
     file_type: 'image/jpeg',
-    created_at: new Date().toISOString(),
-    colors: ['#1a1a2e', '#16213e', '#0f3460'],
-    path: 'https://picsum.photos/id/1018/1080/1920',
+    created_at: '2026-01-01 00:00:00',
+    colors: ['#38bdf8', '#6366f1', '#0f172a'],
+    path: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=1080&auto=format&fit=crop&q=85',
     thumbs: {
-      large: 'https://picsum.photos/id/1018/600/900',
-      original: 'https://picsum.photos/id/1018/1080/1920',
-      small: 'https://picsum.photos/id/1018/300/450',
+      large: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=600&auto=format&fit=crop&q=80',
+      original: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=600&auto=format&fit=crop&q=80',
+      small: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=400&auto=format&fit=crop&q=75',
     },
   },
   {
-    id: 'web-fallback-2',
-    url: 'https://wallhaven.cc',
-    short_url: 'https://whvn.cc/fallback2',
-    views: 980,
-    favorites: 215,
-    source: 'Web Fallback',
+    id: 'fallback-2',
+    url: 'https://unsplash.com/photos/1519608487953',
+    short_url: 'https://unsplash.com',
+    views: 9800,
+    favorites: 620,
+    source: '',
     purity: 'sfw',
     category: 'general',
     dimension_x: 1080,
     dimension_y: 1920,
     resolution: '1080x1920',
     ratio: '0.56',
-    file_size: 380000,
+    file_size: 1620000,
     file_type: 'image/jpeg',
-    created_at: new Date().toISOString(),
-    colors: ['#2b2d42', '#8d99ae', '#edf2f4'],
-    path: 'https://picsum.photos/id/1015/1080/1920',
+    created_at: '2026-01-02 00:00:00',
+    colors: ['#ec4899', '#3b82f6', '#111827'],
+    path: 'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=1080&auto=format&fit=crop&q=85',
     thumbs: {
-      large: 'https://picsum.photos/id/1015/600/900',
-      original: 'https://picsum.photos/id/1015/1080/1920',
-      small: 'https://picsum.photos/id/1015/300/450',
+      large: 'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=600&auto=format&fit=crop&q=80',
+      original: 'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=600&auto=format&fit=crop&q=80',
+      small: 'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=400&auto=format&fit=crop&q=75',
     },
   },
   {
-    id: 'web-fallback-3',
-    url: 'https://wallhaven.cc',
-    short_url: 'https://whvn.cc/fallback3',
-    views: 2150,
-    favorites: 540,
-    source: 'Web Fallback',
-    purity: 'sfw',
-    category: 'anime',
-    dimension_x: 1080,
-    dimension_y: 1920,
-    resolution: '1080x1920',
-    ratio: '0.56',
-    file_size: 510000,
-    file_type: 'image/jpeg',
-    created_at: new Date().toISOString(),
-    colors: ['#264653', '#2a9d8f', '#e9c46a'],
-    path: 'https://picsum.photos/id/1019/1080/1920',
-    thumbs: {
-      large: 'https://picsum.photos/id/1019/600/900',
-      original: 'https://picsum.photos/id/1019/1080/1920',
-      small: 'https://picsum.photos/id/1019/300/450',
-    },
-  },
-  {
-    id: 'web-fallback-4',
-    url: 'https://wallhaven.cc',
-    short_url: 'https://whvn.cc/fallback4',
-    views: 1640,
-    favorites: 410,
-    source: 'Web Fallback',
+    id: 'fallback-3',
+    url: 'https://unsplash.com/photos/1470071459604',
+    short_url: 'https://unsplash.com',
+    views: 15200,
+    favorites: 1120,
+    source: '',
     purity: 'sfw',
     category: 'general',
     dimension_x: 1080,
     dimension_y: 1920,
     resolution: '1080x1920',
     ratio: '0.56',
-    file_size: 460000,
+    file_size: 1780000,
     file_type: 'image/jpeg',
-    created_at: new Date().toISOString(),
-    colors: ['#0b090a', '#660708', '#ba181b'],
-    path: 'https://picsum.photos/id/1022/1080/1920',
+    created_at: '2026-01-03 00:00:00',
+    colors: ['#10b981', '#065f46', '#1f2937'],
+    path: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=1080&auto=format&fit=crop&q=85',
     thumbs: {
-      large: 'https://picsum.photos/id/1022/600/900',
-      original: 'https://picsum.photos/id/1022/1080/1920',
-      small: 'https://picsum.photos/id/1022/300/450',
+      large: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=600&auto=format&fit=crop&q=80',
+      original: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=600&auto=format&fit=crop&q=80',
+      small: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=400&auto=format&fit=crop&q=75',
     },
   },
   {
-    id: 'web-fallback-5',
-    url: 'https://wallhaven.cc',
-    short_url: 'https://whvn.cc/fallback5',
-    views: 3100,
-    favorites: 890,
-    source: 'Web Fallback',
-    purity: 'sfw',
-    category: 'people',
-    dimension_x: 1080,
-    dimension_y: 1920,
-    resolution: '1080x1920',
-    ratio: '0.56',
-    file_size: 530000,
-    file_type: 'image/jpeg',
-    created_at: new Date().toISOString(),
-    colors: ['#14213d', '#fca311', '#e5e5e5'],
-    path: 'https://picsum.photos/id/1036/1080/1920',
-    thumbs: {
-      large: 'https://picsum.photos/id/1036/600/900',
-      original: 'https://picsum.photos/id/1036/1080/1920',
-      small: 'https://picsum.photos/id/1036/300/450',
-    },
-  },
-  {
-    id: 'web-fallback-6',
-    url: 'https://wallhaven.cc',
-    short_url: 'https://whvn.cc/fallback6',
-    views: 1890,
-    favorites: 470,
-    source: 'Web Fallback',
+    id: 'fallback-4',
+    url: 'https://unsplash.com/photos/1451187580459',
+    short_url: 'https://unsplash.com',
+    views: 18400,
+    favorites: 1450,
+    source: '',
     purity: 'sfw',
     category: 'general',
     dimension_x: 1080,
     dimension_y: 1920,
     resolution: '1080x1920',
     ratio: '0.56',
-    file_size: 495000,
+    file_size: 1540000,
     file_type: 'image/jpeg',
-    created_at: new Date().toISOString(),
-    colors: ['#1d3557', '#457b9d', '#a8dadc'],
-    path: 'https://picsum.photos/id/1039/1080/1920',
+    created_at: '2026-01-04 00:00:00',
+    colors: ['#0284c7', '#1e3a8a', '#020617'],
+    path: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1080&auto=format&fit=crop&q=85',
     thumbs: {
-      large: 'https://picsum.photos/id/1039/600/900',
-      original: 'https://picsum.photos/id/1039/1080/1920',
-      small: 'https://picsum.photos/id/1039/300/450',
+      large: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&auto=format&fit=crop&q=80',
+      original: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&auto=format&fit=crop&q=80',
+      small: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=400&auto=format&fit=crop&q=75',
     },
   },
 ];
-
-const isClient = typeof window !== 'undefined';
 
 const safeGetItem = async (key: string): Promise<string | null> => {
   if (!isClient) return null;
@@ -279,10 +230,10 @@ class WallhavenAPI {
   private baseURL = 'https://wallhaven.cc/api/v1';
   private apiKey?: string;
   private highQualityMode: boolean = false;
-  private currentProxyIndex = 0;
 
+  // In-memory cache to prevent hitting rate-limits on hot reloads
   private cache = new Map<string, { data: WallhavenSearchResponse; timestamp: number }>();
-  private CACHE_TTL = 3 * 60 * 1000;
+  private CACHE_TTL = 3 * 60 * 1000; // 3 minutes cache lifetime
 
   constructor(apiKey?: string) {
     this.apiKey = apiKey;
@@ -339,27 +290,20 @@ class WallhavenAPI {
     return `${this.baseURL}${endpoint}${queryString ? `?${queryString}` : ''}`;
   }
 
-  /**
-   * Native (Android/iOS): direct Wallhaven request.
-   * Web: routes through CORS proxies without preflight headers.
-   */
-  private async fetchJson(targetUrl: string): Promise<any> {
-    if (Platform.OS !== 'web') {
-      const response = await axios.get(targetUrl, { timeout: 15000 });
+  private async fetchJson<T = any>(targetUrl: string): Promise<T> {
+    // Native Android & iOS call Wallhaven directly with zero proxy overhead
+    if (!isWeb) {
+      const response = await axios.get<T>(targetUrl, { timeout: 15000 });
       return response.data;
     }
 
+    // Web preview routes through CORS proxies to avoid browser preflight blocks
     let lastError: unknown;
-    for (let attempt = 0; attempt < CORS_PROXIES.length; attempt++) {
-      const proxyIndex = (this.currentProxyIndex + attempt) % CORS_PROXIES.length;
-      const proxiedUrl = `${CORS_PROXIES[proxyIndex]}${encodeURIComponent(targetUrl)}`;
-
+    for (const buildProxyUrl of WEB_CORS_PROXIES) {
       try {
-        const response = await axios.get(proxiedUrl, { timeout: 8000 });
-        const parsed = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
-        if (parsed && typeof parsed === 'object') {
-          this.currentProxyIndex = proxyIndex;
-          return parsed;
+        const response = await axios.get<T>(buildProxyUrl(targetUrl), { timeout: 10000 });
+        if (response.data) {
+          return response.data;
         }
       } catch (err) {
         lastError = err;
@@ -369,21 +313,9 @@ class WallhavenAPI {
     throw lastError || new Error('All web CORS proxies failed');
   }
 
-  private getWebFallbackResponse(page = 1): WallhavenSearchResponse {
-    return {
-      data: WEB_FALLBACK_WALLPAPERS,
-      meta: {
-        current_page: page,
-        last_page: 1,
-        per_page: WEB_FALLBACK_WALLPAPERS.length,
-        total: WEB_FALLBACK_WALLPAPERS.length,
-        query: null,
-        seed: null,
-      },
-    };
-  }
-
-  private processWallpaperData(data: WallpaperPreview | WallpaperPreview[]): WallpaperPreview | WallpaperPreview[] {
+  private processWallpaperData(
+    data: WallpaperPreview | WallpaperPreview[]
+  ): WallpaperPreview | WallpaperPreview[] {
     if (this.highQualityMode) {
       if (Array.isArray(data)) {
         return data.map((wallpaper) => ({
@@ -407,7 +339,14 @@ class WallhavenAPI {
   }
 
   async search(params: SearchParams = {}): Promise<WallhavenSearchResponse> {
-    const cacheKey = JSON.stringify(params);
+    const queryParams: SearchParams = {
+      ...params,
+      categories: params.categories || '111',
+      purity: '100', // SFW only
+      ratios: params.ratios || DEFAULT_PORTRAIT_RATIOS,
+    };
+
+    const cacheKey = JSON.stringify(queryParams);
     const cachedEntry = this.cache.get(cacheKey);
 
     if (cachedEntry && Date.now() - cachedEntry.timestamp < this.CACHE_TTL) {
@@ -415,21 +354,18 @@ class WallhavenAPI {
     }
 
     try {
-      const queryParams = {
-        ...params,
-        categories: params.categories || '111',
-        purity: '100',
-        ratios: params.ratios || DEFAULT_PORTRAIT_RATIOS,
-      };
-
       const url = this.buildUrl('/search', queryParams);
-      const data = await this.fetchJson(url);
+      const rawResponse = await this.fetchJson<WallhavenSearchResponse>(url);
 
-      const processedData = this.processWallpaperData(data.data || []) as WallpaperPreview[];
+      const processedData = this.processWallpaperData(
+        rawResponse.data || []
+      ) as WallpaperPreview[];
+
+      // Filter out any non-SFW content as an extra safeguard
       const sfwOnlyData = processedData.filter((wp) => wp.purity === 'sfw');
 
       const result: WallhavenSearchResponse = {
-        ...data,
+        ...rawResponse,
         data: sfwOnlyData,
       };
 
@@ -443,8 +379,18 @@ class WallhavenAPI {
         return cachedEntry.data;
       }
 
-      if (Platform.OS === 'web') {
-        return this.getWebFallbackResponse(params.page || 1);
+      if (isWeb) {
+        return {
+          data: WEB_FALLBACK_WALLPAPERS,
+          meta: {
+            current_page: 1,
+            last_page: 1,
+            per_page: WEB_FALLBACK_WALLPAPERS.length,
+            total: WEB_FALLBACK_WALLPAPERS.length,
+            query: null,
+            seed: null,
+          },
+        };
       }
 
       return {
@@ -462,18 +408,19 @@ class WallhavenAPI {
   }
 
   async getWallpaper(id: string): Promise<WallpaperPreview | null> {
-    if (Platform.OS === 'web') {
+    if (isWeb && id.startsWith('fallback-')) {
       return WEB_FALLBACK_WALLPAPERS.find((w) => w.id === id) || WEB_FALLBACK_WALLPAPERS[0];
     }
 
     try {
       const url = this.buildUrl(`/w/${id}`);
-      const data = await this.fetchJson(url);
+      const rawResponse = await this.fetchJson<{ data: WallpaperPreview }>(url);
+      const wallpaper = this.processWallpaperData(rawResponse.data) as WallpaperPreview;
 
-      const wallpaper = this.processWallpaperData(data.data) as WallpaperPreview;
       if (wallpaper.purity !== 'sfw') {
         return null;
       }
+
       return wallpaper;
     } catch (error) {
       console.error('Failed to get wallpaper details:', error);
@@ -484,8 +431,8 @@ class WallhavenAPI {
   async getTag(id: number): Promise<Tag | null> {
     try {
       const url = this.buildUrl(`/tag/${id}`);
-      const data = await this.fetchJson(url);
-      return data.data;
+      const rawResponse = await this.fetchJson<{ data: Tag }>(url);
+      return rawResponse.data;
     } catch (error) {
       console.error('Failed to get tag details:', error);
       return null;
@@ -501,7 +448,11 @@ class WallhavenAPI {
     });
   }
 
-  async getToplist(page = 1, range: SearchParams['topRange'] = '1M', ratios?: string): Promise<WallhavenSearchResponse> {
+  async getToplist(
+    page = 1,
+    range: SearchParams['topRange'] = '1M',
+    ratios?: string
+  ): Promise<WallhavenSearchResponse> {
     return this.search({
       page,
       ratios,
@@ -510,7 +461,11 @@ class WallhavenAPI {
     });
   }
 
-  async getRandomWallpapers(page = 1, seed?: string, ratios?: string): Promise<WallhavenSearchResponse> {
+  async getRandomWallpapers(
+    page = 1,
+    seed?: string,
+    ratios?: string
+  ): Promise<WallhavenSearchResponse> {
     return this.search({
       page,
       ratios,
@@ -526,7 +481,7 @@ class WallhavenAPI {
 
     try {
       const url = this.buildUrl('/settings');
-      const data = await this.fetchJson(url);
+      const data = await this.fetchJson<UserSettings>(url);
 
       if (!data) {
         throw new Error('Failed to fetch user settings');
@@ -557,31 +512,34 @@ class WallhavenAPI {
     try {
       const endpoint = username ? `/collections/${username}` : '/collections';
       const url = this.buildUrl(endpoint);
-      const data = await this.fetchJson(url);
-      return data.data;
+      const rawResponse = await this.fetchJson<{ data: any }>(url);
+      return rawResponse.data;
     } catch (error) {
       console.error('Failed to get collections:', error);
       return null;
     }
   }
 
-  async getCollectionWallpapers(username: string, collectionId: number): Promise<WallhavenSearchResponse | null> {
+  async getCollectionWallpapers(
+    username: string,
+    collectionId: number
+  ): Promise<WallhavenSearchResponse | null> {
     try {
       const endpoint = `/collections/${username}/${collectionId}`;
       const url = this.buildUrl(endpoint);
-      const data = await this.fetchJson(url);
+      const rawResponse = await this.fetchJson<WallhavenSearchResponse>(url);
 
-      if (data.data) {
-        const processedData = this.processWallpaperData(data.data) as WallpaperPreview[];
+      if (rawResponse.data) {
+        const processedData = this.processWallpaperData(rawResponse.data) as WallpaperPreview[];
         const sfwOnlyData = processedData.filter((wp) => wp.purity === 'sfw');
 
         return {
-          ...data,
+          ...rawResponse,
           data: sfwOnlyData,
         };
       }
 
-      return data;
+      return rawResponse;
     } catch (error) {
       console.error('Failed to get collection wallpapers:', error);
       return null;

@@ -96,6 +96,7 @@ export default function WallpaperScreen() {
   const surfaceBg = isLight ? 'rgba(0, 0, 0, 0.035)' : 'rgba(255, 255, 255, 0.05)';
   const subtleBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.09)';
   const textMuted = isLight ? 'rgba(0, 0, 0, 0.52)' : 'rgba(255, 255, 255, 0.58)';
+  const bottomBarClearance = 52 + Math.max(insets.bottom + 14, 22) + 32;
 
   const [wallpaper, setWallpaper] = useState<WallpaperPreview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -482,7 +483,7 @@ export default function WallpaperScreen() {
             style={styles.scrollView}
             contentContainerStyle={[
               styles.scrollContent,
-              { paddingBottom: Math.max(insets.bottom + 100, 120) },
+              { paddingBottom: bottomBarClearance },
             ]}
             showsVerticalScrollIndicator={false}
           >
@@ -632,6 +633,9 @@ export default function WallpaperScreen() {
                   </View>
                 </View>
               )}
+
+              {/* Guarantees tags scroll completely clear of the floating Download/Apply bar */}
+              <View style={{ height: bottomBarClearance }} />
             </View>
           </ThemedScrollView>
 

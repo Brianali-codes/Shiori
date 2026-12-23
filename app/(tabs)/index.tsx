@@ -109,7 +109,7 @@ const COLLECTION_ITEMS: CollectionItem[] = [
 ];
 
 const TAB_QUERY_PARAMS: Record<FeedTab, Record<string, any>> = {
-  trending: { sorting: 'toplist', topRange: '1w', order: 'desc' },
+  trending: { sorting: 'toplist', topRange: '1M', order: 'desc' },
   fresh: { sorting: 'date_added', order: 'desc' },
   top: { sorting: 'favorites', order: 'desc' },
 };
@@ -206,11 +206,20 @@ export default function HomeScreen() {
   );
 
   const fetchWithFallback = useCallback(
-    async (primaryParams: any, fallbackParamsList: any[]): Promise<WallpaperPreview[]> => {
+    async (
+      primaryParams: any,
+      fallbackParamsList: any[],
+      minResults = 10
+    ): Promise<WallpaperPreview[]> => {
+      let collected: WallpaperPreview[] = [];
+
       try {
         const primaryRes = await wallhavenAPI.search({ ...primaryParams, purity: '100' });
-        if (primaryRes?.data && primaryRes.data.length > 0) {
-          return primaryRes.data;
+        if (primaryRes?.data?.length) {
+          collected = deduplicateWallpapers(primaryRes.data);
+          if (collected.length >= minResults) {
+            return collected;
+          }
         }
       } catch (e) {
         console.warn('Primary fetch failed, attempting fallbacks...', e);
@@ -219,15 +228,18 @@ export default function HomeScreen() {
       for (const fallbackParams of fallbackParamsList) {
         try {
           const fallbackRes = await wallhavenAPI.search({ ...fallbackParams, purity: '100' });
-          if (fallbackRes?.data && fallbackRes.data.length > 0) {
-            return fallbackRes.data;
+          if (fallbackRes?.data?.length) {
+            collected = deduplicateWallpapers([...collected, ...fallbackRes.data]);
+            if (collected.length >= minResults) {
+              return collected;
+            }
           }
         } catch (err) {
           console.warn('Fallback fetch failed:', fallbackParams, err);
         }
       }
 
-      return [];
+      return collected;
     },
     []
   );
@@ -247,7 +259,12 @@ export default function HomeScreen() {
 
         const data = await fetchWithFallback(
           { ...baseFilter, ...TAB_QUERY_PARAMS[tab], page: 1 },
-          [{ ...baseFilter, sorting: 'toplist', page: 1 }, { ...baseFilter, page: 1 }]
+          [
+            { ...baseFilter, sorting: 'toplist', topRange: '1y', page: 1 },
+            { ...baseFilter, sorting: 'views', order: 'desc', page: 1 },
+            { ...baseFilter, sorting: 'toplist', ratios: 'portrait,1x1', page: 1 },
+          ],
+          12
         );
 
         if (collectionEpochRef.current !== epoch) return;
@@ -320,7 +337,8 @@ export default function HomeScreen() {
 
       const data = await fetchWithFallback(
         { ...baseFilter, ...TAB_QUERY_PARAMS[targetTab], page: nextPage },
-        [{ ...baseFilter, sorting: 'random', seed: generateSeed(), page: nextPage }]
+        [{ ...baseFilter, sorting: 'random', seed: generateSeed(), page: nextPage }],
+        6
       );
 
       if (collectionEpochRef.current !== epoch) return;
