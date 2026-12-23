@@ -5,72 +5,155 @@ import {
   View,
   Image,
   TouchableOpacity,
-  FlatList,
-  Dimensions,
   RefreshControl,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
   Animated,
   Modal,
 } from 'react-native';
 import {
   SunFog,
   Heart,
-  Star,
-  Flash,
-  Category,
+  Eye,
   ArrowRight2,
   SearchNormal1,
-  Star1,
+  TickCircle,
 } from 'iconsax-react-nativejs';
-import { Text, useTheme as usePaperTheme, Avatar } from 'react-native-paper';
+import { Text, useTheme as usePaperTheme } from 'react-native-paper';
 import { useThemeContext } from '@/contexts/ThemeContext';
+import { useFavorites } from '@/contexts/FavoritesContext';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ThemedView } from '@/components/ThemedComponents';
+import { MasonryGrid, MasonrySkeleton } from '@/components/MasonryGrid';
 import { wallhavenAPI, WallpaperPreview } from '../services/wallhaven';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { FontSizes } from '@/constants/FontSizes';
+import { useTranslation } from 'react-i18next';
 
-const { width } = Dimensions.get('window');
-const LIST_CARD_WIDTH = width * 0.42;
-const LIST_CARD_HEIGHT = LIST_CARD_WIDTH * 1.55;
-const CARD_GAP = 12;
-const SNAP_INTERVAL = LIST_CARD_WIDTH + CARD_GAP;
+const HERO_HEIGHT = 360;
+const SEED_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
-const GRID_CARD_WIDTH = (width - 44) / 2;
-const GRID_CARD_HEIGHT = GRID_CARD_WIDTH * 1.55;
+type FeedTab = 'trending' | 'fresh' | 'top';
 
-const categories = [
-  { id: 'all', label: 'All' },
-  { id: 'general', label: 'General' },
-  { id: 'anime', label: 'Anime' },
-  { id: 'people', label: 'People' },
+type TabFeedState = {
+  items: WallpaperPreview[];
+  page: number;
+  hasMore: boolean;
+  loaded: boolean;
+  loading: boolean;
+};
+
+type CollectionItem = {
+  id: string;
+  label: string;
+  categories: string;
+  query?: string;
+  image: string;
+};
+
+const COLLECTION_ITEMS: CollectionItem[] = [
+  {
+    id: 'all',
+    label: 'All Backdrops',
+    categories: '111',
+    image: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=300&auto=format&fit=crop&q=70',
+  },
+  {
+    id: 'minimal',
+    label: 'Minimal & Art',
+    categories: '100',
+    query: 'minimalism',
+    image: 'https://images.unsplash.com/photo-1541701494587-cb58502866ab?w=300&auto=format&fit=crop&q=70',
+  },
+  {
+    id: 'anime',
+    label: 'Anime & Manga',
+    categories: '010',
+    image: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=300&auto=format&fit=crop&q=70',
+  },
+  {
+    id: 'cyberpunk',
+    label: 'Cyberpunk',
+    categories: '111',
+    query: 'cyberpunk neon',
+    image: 'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=300&auto=format&fit=crop&q=70',
+  },
+  {
+    id: 'nature',
+    label: 'Nature',
+    categories: '100',
+    query: 'nature landscape',
+    image: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=300&auto=format&fit=crop&q=70',
+  },
+  {
+    id: 'dark',
+    label: 'Dark & AMOLED',
+    categories: '111',
+    query: 'dark abstract',
+    image: 'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?w=300&auto=format&fit=crop&q=70',
+  },
+  {
+    id: 'scifi',
+    label: 'Sci-Fi & Space',
+    categories: '111',
+    query: 'space sci-fi',
+    image: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=300&auto=format&fit=crop&q=70',
+  },
+  {
+    id: 'people',
+    label: 'Urban & People',
+    categories: '001',
+    image: 'https://images.unsplash.com/photo-1511556532299-8f662fc26c06?w=300&auto=format&fit=crop&q=70',
+  },
 ];
 
-interface FeaturedItem extends WallpaperPreview {
-  virtualId?: string;
-}
+const TAB_QUERY_PARAMS: Record<FeedTab, Record<string, any>> = {
+  trending: { sorting: 'toplist', topRange: '1w', order: 'desc' },
+  fresh: { sorting: 'date_added', order: 'desc' },
+  top: { sorting: 'favorites', order: 'desc' },
+};
 
-// Adaptive Skeleton Item
+const createEmptyFeeds = (): Record<FeedTab, TabFeedState> => ({
+  trending: { items: [], page: 1, hasMore: true, loaded: false, loading: false },
+  fresh: { items: [], page: 1, hasMore: true, loaded: false, loading: false },
+  top: { items: [], page: 1, hasMore: true, loaded: false, loading: false },
+});
+
+const formatCompactNumber = (num?: number) => {
+  if (!num) return '0';
+  if (num >= 1000) return `${(num / 1000).toFixed(1)}k`;
+  return String(num);
+};
+
+const generateSeed = (length = 6) => {
+  let result = '';
+  for (let i = 0; i < length; i++) {
+    result += SEED_CHARS[Math.floor(Math.random() * SEED_CHARS.length)];
+  }
+  return result;
+};
+
+const deduplicateWallpapers = (items: WallpaperPreview[]): WallpaperPreview[] => {
+  const seen = new Set<string>();
+  const unique: WallpaperPreview[] = [];
+  for (const item of items) {
+    if (item?.id && !seen.has(item.id)) {
+      seen.add(item.id);
+      unique.push(item);
+    }
+  }
+  return unique;
+};
+
 const SkeletonItem = ({ style, isLight }: { style: any; isLight: boolean }) => {
   const opacity = useRef(new Animated.Value(0.3)).current;
 
   useEffect(() => {
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, {
-          toValue: 0.7,
-          duration: 800,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0.3,
-          duration: 800,
-          useNativeDriver: true,
-        }),
+        Animated.timing(opacity, { toValue: 0.7, duration: 800, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.3, duration: 800, useNativeDriver: true }),
       ])
     );
     animation.start();
@@ -83,7 +166,7 @@ const SkeletonItem = ({ style, isLight }: { style: any; isLight: boolean }) => {
         style,
         {
           opacity,
-          backgroundColor: isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.12)',
+          backgroundColor: isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.1)',
         },
       ]}
     />
@@ -91,204 +174,172 @@ const SkeletonItem = ({ style, isLight }: { style: any; isLight: boolean }) => {
 };
 
 export default function HomeScreen() {
+  const { t } = useTranslation();
   const paperTheme = usePaperTheme();
   const { theme, setTheme } = useThemeContext();
+  const { isFavorite, toggleFavorite } = useFavorites();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
   const isLight = theme === 'light';
-  const dynamicIconColor = isLight ? paperTheme.colors.onSurface : '#FFF';
+  const surfaceBg = isLight ? 'rgba(0, 0, 0, 0.035)' : 'rgba(255, 255, 255, 0.05)';
+  const subtleBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.08)';
+  const textMuted = isLight ? 'rgba(0, 0, 0, 0.5)' : 'rgba(255, 255, 255, 0.55)';
+  const iconColor = isLight ? paperTheme.colors.onSurface : '#FFFFFF';
 
-  // Dynamic Theme Colors
-  const dynamicGlassBg = isLight ? 'rgba(0, 0, 0, 0.03)' : 'rgba(255, 255, 255, 0.04)';
-  const dynamicGlassBorder = isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)';
-  const dynamicBadgeBg = isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.06)';
-  const dynamicBadgeBorder = isLight ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.1)';
-  const dynamicSubtextColor = isLight ? 'rgba(0, 0, 0, 0.65)' : 'rgba(255, 255, 255, 0.75)';
+  const scrollBottomPadding = 56 + Math.max(insets.bottom + 8, 18) + 24;
 
-  let tabBarHeight = insets.bottom + 80;
-  try {
-    tabBarHeight = useBottomTabBarHeight();
-  } catch (e) {
-    // Fallback height
-  }
-
-  const [featuredWallpapers, setFeaturedWallpapers] = useState<WallpaperPreview[]>([]);
-  const [latestWallpapers, setLatestWallpapers] = useState<WallpaperPreview[]>([]);
-  const [topWallpapers, setTopWallpapers] = useState<WallpaperPreview[]>([]);
-  const [moreWallpapers, setMoreWallpapers] = useState<WallpaperPreview[]>([]);
-  const [morePage, setMorePage] = useState(1);
+  const [heroWallpaper, setHeroWallpaper] = useState<WallpaperPreview | null>(null);
+  const [tabFeeds, setTabFeeds] = useState<Record<FeedTab, TabFeedState>>(createEmptyFeeds);
+  const [activeTab, setActiveTab] = useState<FeedTab>('trending');
+  const [initialLoading, setInitialLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('all');
-
   const [themeModalVisible, setThemeModalVisible] = useState(false);
-  const [featuredIndex, setFeaturedIndex] = useState(0);
-  const featuredFlatListRef = useRef<FlatList<FeaturedItem>>(null);
-  const isFetchingRef = useRef(false);
 
-  const displayFeaturedWallpapers: FeaturedItem[] = useMemo(() => {
-    if (featuredWallpapers.length <= 1) return featuredWallpapers;
-    return Array.from({ length: 30 }, (_, i) => ({
-      ...featuredWallpapers[i % featuredWallpapers.length],
-      virtualId: `${featuredWallpapers[i % featuredWallpapers.length].id}-v-${i}`,
-    }));
-  }, [featuredWallpapers]);
+  const collectionEpochRef = useRef(0);
 
-  const getCategoryParam = (category: string) => {
-    if (category === 'general') return '100';
-    if (category === 'anime') return '010';
-    if (category === 'people') return '001';
-    return '111';
-  };
+  const activeCollection = useMemo(
+    () => COLLECTION_ITEMS.find((c) => c.id === selectedCategory) || COLLECTION_ITEMS[0],
+    [selectedCategory]
+  );
 
-  const fetchWithFallback = async (primaryParams: any, fallbackParamsList: any[]): Promise<WallpaperPreview[]> => {
-    const paramsWithSfw = { ...primaryParams, purity: '100' };
-    try {
-      const primaryRes = await wallhavenAPI.search(paramsWithSfw);
-      if (primaryRes?.data && primaryRes.data.length > 0) {
-        return primaryRes.data;
-      }
-    } catch (e) {
-      console.warn('Primary fetch failed, attempting fallbacks...', e);
-    }
-
-    for (const fallbackParams of fallbackParamsList) {
+  const fetchWithFallback = useCallback(
+    async (primaryParams: any, fallbackParamsList: any[]): Promise<WallpaperPreview[]> => {
       try {
-        const fallbackRes = await wallhavenAPI.search({ ...fallbackParams, purity: '100' });
-        if (fallbackRes?.data && fallbackRes.data.length > 0) {
-          return fallbackRes.data;
+        const primaryRes = await wallhavenAPI.search({ ...primaryParams, purity: '100' });
+        if (primaryRes?.data && primaryRes.data.length > 0) {
+          return primaryRes.data;
         }
-      } catch (err) {
-        console.warn('Fallback fetch failed:', fallbackParams, err);
-      }
-    }
-
-    return [];
-  };
-
-  const loadWallpapers = useCallback(async (isRefresh = false) => {
-    if (isFetchingRef.current && !isRefresh) return;
-    isFetchingRef.current = true;
-
-    try {
-      if (isRefresh) {
-        wallhavenAPI.clearCache();
-      } else {
-        setLoading(true);
+      } catch (e) {
+        console.warn('Primary fetch failed, attempting fallbacks...', e);
       }
 
-      const categoryParam = getCategoryParam(selectedCategory);
-
-      const featuredData = await (async () => {
+      for (const fallbackParams of fallbackParamsList) {
         try {
-          const randomResponse = await wallhavenAPI.getRandomWallpapers();
-          if (randomResponse?.data && randomResponse.data.length > 0) {
-            return randomResponse.data;
+          const fallbackRes = await wallhavenAPI.search({ ...fallbackParams, purity: '100' });
+          if (fallbackRes?.data && fallbackRes.data.length > 0) {
+            return fallbackRes.data;
           }
-        } catch (e) {
-          console.warn('Random wallpapers fetch failed, trying search fallback...');
+        } catch (err) {
+          console.warn('Fallback fetch failed:', fallbackParams, err);
         }
-        return await fetchWithFallback(
-          { categories: categoryParam, sorting: 'hot', page: 1 },
-          [{ categories: categoryParam, sorting: 'toplist', page: 1 }]
+      }
+
+      return [];
+    },
+    []
+  );
+
+  const fetchTabPage = useCallback(
+    async (tab: FeedTab, collection: CollectionItem, epoch: number, setAsHero = false) => {
+      setTabFeeds((prev) => ({
+        ...prev,
+        [tab]: { ...prev[tab], loading: true },
+      }));
+
+      try {
+        const baseFilter: Record<string, any> = {
+          categories: collection.categories,
+          ...(collection.query ? { q: collection.query } : {}),
+        };
+
+        const data = await fetchWithFallback(
+          { ...baseFilter, ...TAB_QUERY_PARAMS[tab], page: 1 },
+          [{ ...baseFilter, sorting: 'toplist', page: 1 }, { ...baseFilter, page: 1 }]
         );
-      })();
 
-      const latestData = await fetchWithFallback(
-        { categories: categoryParam, sorting: 'date_added', order: 'desc', page: 1 },
-        [{ categories: categoryParam, page: 1 }]
-      );
+        if (collectionEpochRef.current !== epoch) return;
 
-      const topData = await fetchWithFallback(
-        { categories: categoryParam, sorting: 'toplist', order: 'desc', page: 1 },
-        [{ categories: categoryParam, page: 1 }]
-      );
+        const unique = deduplicateWallpapers(data);
+        if (setAsHero && unique.length > 0) {
+          setHeroWallpaper(unique[0]);
+        }
 
-      const moreData = await fetchWithFallback(
-        { categories: categoryParam, sorting: 'random', page: 1 },
-        [{ categories: categoryParam, page: 1 }]
-      );
+        const gridItems = setAsHero && unique.length > 1 ? unique.slice(1) : unique;
 
-      setFeaturedWallpapers(featuredData.slice(0, 9));
-      setLatestWallpapers(latestData.slice(0, 9));
-      setTopWallpapers(topData.slice(0, 9));
-      setMoreWallpapers(moreData.slice(0, 16));
-
-      setMorePage(2);
-      setHasMore(true);
-    } catch (error) {
-      console.error('Error loading wallpapers:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-      isFetchingRef.current = false;
-    }
-  }, [selectedCategory]);
-
-  useEffect(() => {
-    loadWallpapers();
-  }, [selectedCategory, loadWallpapers]);
-
-  useEffect(() => {
-    if (featuredWallpapers.length > 1) {
-      const initialIndex = Math.floor(15 / featuredWallpapers.length) * featuredWallpapers.length;
-      setFeaturedIndex(initialIndex);
-      setTimeout(() => {
-        featuredFlatListRef.current?.scrollToIndex({
-          index: initialIndex,
-          animated: false,
-        });
-      }, 100);
-    }
-  }, [featuredWallpapers]);
+        setTabFeeds((prev) => ({
+          ...prev,
+          [tab]: {
+            items: gridItems,
+            page: 2,
+            hasMore: unique.length > 0,
+            loaded: true,
+            loading: false,
+          },
+        }));
+      } catch (error) {
+        console.error(`Error loading ${tab} wallpapers:`, error);
+        if (collectionEpochRef.current !== epoch) return;
+        setTabFeeds((prev) => ({
+          ...prev,
+          [tab]: { ...prev[tab], loaded: true, loading: false },
+        }));
+      } finally {
+        if (collectionEpochRef.current === epoch) {
+          setInitialLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [fetchWithFallback]
+  );
 
   useEffect(() => {
-    if (featuredWallpapers.length <= 1) return;
+    const epoch = ++collectionEpochRef.current;
+    setInitialLoading(true);
+    setHeroWallpaper(null);
+    setTabFeeds(createEmptyFeeds());
+    fetchTabPage(activeTab, activeCollection, epoch, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCollection]);
 
-    const interval = setInterval(() => {
-      setFeaturedIndex((prevIndex) => {
-        const nextIndex = prevIndex + 1;
-        featuredFlatListRef.current?.scrollToIndex({
-          index: nextIndex,
-          animated: true,
-        });
-        return nextIndex;
-      });
-    }, 3500);
-
-    return () => clearInterval(interval);
-  }, [featuredWallpapers]);
-
-  const onFeaturedScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const contentOffsetX = event.nativeEvent.contentOffset.x;
-    const currentIndex = Math.round(contentOffsetX / SNAP_INTERVAL);
-    if (currentIndex >= 0 && currentIndex < displayFeaturedWallpapers.length && currentIndex !== featuredIndex) {
-      setFeaturedIndex(currentIndex);
+  useEffect(() => {
+    const feed = tabFeeds[activeTab];
+    if (!initialLoading && !feed.loaded && !feed.loading) {
+      fetchTabPage(activeTab, activeCollection, collectionEpochRef.current, false);
     }
-  };
+  }, [activeTab, tabFeeds, initialLoading, activeCollection, fetchTabPage]);
+
+  const currentFeed = tabFeeds[activeTab];
 
   const loadMoreWallpapers = async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMore || currentFeed.loading || !currentFeed.hasMore) return;
+
+    const targetTab = activeTab;
+    const nextPage = currentFeed.page;
+    const epoch = collectionEpochRef.current;
 
     try {
       setLoadingMore(true);
-      const categoryParam = getCategoryParam(selectedCategory);
+      const baseFilter: Record<string, any> = {
+        categories: activeCollection.categories,
+        ...(activeCollection.query ? { q: activeCollection.query } : {}),
+      };
 
       const data = await fetchWithFallback(
-        { categories: categoryParam, sorting: 'random', page: morePage },
-        [{ categories: categoryParam, page: morePage }]
+        { ...baseFilter, ...TAB_QUERY_PARAMS[targetTab], page: nextPage },
+        [{ ...baseFilter, sorting: 'random', seed: generateSeed(), page: nextPage }]
       );
 
-      if (data.length === 0) {
-        setHasMore(false);
-        return;
-      }
+      if (collectionEpochRef.current !== epoch) return;
 
-      setMoreWallpapers((prev) => [...prev, ...data]);
-      setMorePage((prev) => prev + 1);
+      setTabFeeds((prev) => {
+        const existing = prev[targetTab].items;
+        const merged = deduplicateWallpapers([...existing, ...data]);
+        const addedCount = merged.length - existing.length;
+
+        return {
+          ...prev,
+          [targetTab]: {
+            ...prev[targetTab],
+            items: merged,
+            page: nextPage + 1,
+            hasMore: addedCount > 0,
+          },
+        };
+      });
     } catch (error) {
       console.error('Error loading more wallpapers:', error);
     } finally {
@@ -296,117 +347,100 @@ export default function HomeScreen() {
     }
   };
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    wallhavenAPI.clearCache();
+    const epoch = ++collectionEpochRef.current;
+    setTabFeeds(createEmptyFeeds());
+    await fetchTabPage(activeTab, activeCollection, epoch, true);
+  };
+
   const navigateToWallpaper = useCallback(
     (id: string) => router.push(`/wallpaper/${id}`),
     [router]
   );
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadWallpapers(true);
-  };
-
-  const renderListCard = useCallback(
-    ({ item }: { item: WallpaperPreview }) => (
-      <TouchableOpacity
-        style={[
-          styles.listCard,
-          {
-            backgroundColor: dynamicGlassBg,
-            borderColor: dynamicGlassBorder,
-          },
-        ]}
-        onPress={() => navigateToWallpaper(item.id)}
-        activeOpacity={0.88}
-      >
-        <Image source={{ uri: item.thumbs.large }} style={styles.cardImage} />
-        <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.8)']}
-          style={styles.cardGradientCompact}
+  const renderFavoriteAction = useCallback(
+    (item: WallpaperPreview) => {
+      const saved = isFavorite(item.id);
+      return (
+        <TouchableOpacity
+          style={styles.cardFavBtn}
+          onPress={(e) => {
+            e.stopPropagation();
+            toggleFavorite(item);
+          }}
+          activeOpacity={0.8}
         >
-          <View style={styles.glassBadgeContainerCompact}>
-            <Text style={styles.badgeTextSmall}>{item.resolution}</Text>
-          </View>
-        </LinearGradient>
-      </TouchableOpacity>
-    ),
-    [navigateToWallpaper, dynamicGlassBg, dynamicGlassBorder]
+          <BlurView intensity={28} tint="dark" style={styles.cardFavBlur}>
+            <Heart
+              size={16}
+              color={saved ? '#FF4D6D' : '#FFFFFF'}
+              variant={saved ? 'Bold' : 'Outline'}
+            />
+          </BlurView>
+        </TouchableOpacity>
+      );
+    },
+    [isFavorite, toggleFavorite]
   );
 
- if (loading && !refreshing) {
+  if (initialLoading && !refreshing) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ThemedView style={styles.container}>
           <StatusBar style={isLight ? 'dark' : 'light'} />
           <Stack.Screen options={{ headerShown: false }} />
 
-          {/* Header Skeleton */}
-          <View
-            style={[
-              styles.headerContainer,
-              { backgroundColor: dynamicGlassBg, borderColor: dynamicGlassBorder },
-            ]}
-          >
-            <View style={styles.headerBrand}>
-              <SkeletonItem isLight={isLight} style={{ width: 42, height: 42, borderRadius: 21 }} />
-              <View style={styles.headerTextCol}>
-                <SkeletonItem isLight={isLight} style={{ width: 120, height: 18, borderRadius: 6, marginBottom: 6 }} />
-                <SkeletonItem isLight={isLight} style={{ width: 90, height: 12, borderRadius: 4 }} />
-              </View>
+          <View style={styles.header}>
+            <View>
+              <SkeletonItem isLight={isLight} style={{ width: 112, height: 24, borderRadius: 6 }} />
+              <SkeletonItem isLight={isLight} style={{ width: 74, height: 10, borderRadius: 4, marginTop: 6 }} />
             </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <SkeletonItem isLight={isLight} style={{ width: 38, height: 38, borderRadius: 16 }} />
-              <SkeletonItem isLight={isLight} style={{ width: 38, height: 38, borderRadius: 16 }} />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <SkeletonItem isLight={isLight} style={{ width: 42, height: 42, borderRadius: 21 }} />
+              <SkeletonItem isLight={isLight} style={{ width: 42, height: 42, borderRadius: 21 }} />
             </View>
           </View>
 
           <ScrollView
             style={styles.scrollView}
-            contentContainerStyle={{ paddingBottom: tabBarHeight + 24 }}
+            contentContainerStyle={{ paddingBottom: scrollBottomPadding }}
             showsVerticalScrollIndicator={false}
           >
-            {/* Categories Skeleton */}
-            <View style={styles.categoriesSection}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoriesScroll}>
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <SkeletonItem isLight={isLight} key={i} style={{ width: 80, height: 34, borderRadius: 20 }} />
+            <View style={styles.heroSection}>
+              <SkeletonItem isLight={isLight} style={{ width: '100%', height: HERO_HEIGHT, borderRadius: 24 }} />
+            </View>
+
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <SkeletonItem isLight={isLight} style={{ width: 150, height: 18, borderRadius: 6 }} />
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.collectionsScroll}
+              >
+                {[1, 2, 3, 4].map((i) => (
+                  <SkeletonItem isLight={isLight} key={i} style={{ width: 126, height: 76, borderRadius: 16 }} />
                 ))}
               </ScrollView>
             </View>
 
-            {/* Horizontal Sections Skeleton (Featured Showcase, Fresh Drops, Top Rated) */}
-            {[1, 2, 3].map((sectionKey) => (
-              <View style={styles.section} key={sectionKey}>
-                <View style={styles.sectionHeader}>
-                  <SkeletonItem isLight={isLight} style={{ width: 140, height: 20, borderRadius: 6 }} />
-                  <SkeletonItem isLight={isLight} style={{ width: 32, height: 32, borderRadius: 12 }} />
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
-                  {[1, 2, 3].map((i) => (
-                    <SkeletonItem isLight={isLight} key={i} style={styles.listCard} />
-                  ))}
-                </ScrollView>
-              </View>
-            ))}
-
-            {/* Discover More Grid Skeleton */}
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <SkeletonItem isLight={isLight} style={{ width: 130, height: 20, borderRadius: 6 }} />
-              </View>
-              <View style={styles.gridContainer}>
-                {[1, 2, 3, 4].map((i) => (
-                  <SkeletonItem isLight={isLight} key={i} style={styles.gridCard} />
-                ))}
+            <View style={styles.feedHeader}>
+              <View style={[styles.tabBar, { paddingBottom: 10 }]}>
+                <SkeletonItem isLight={isLight} style={{ width: 74, height: 18, borderRadius: 6 }} />
+                <SkeletonItem isLight={isLight} style={{ width: 52, height: 18, borderRadius: 6 }} />
+                <SkeletonItem isLight={isLight} style={{ width: 82, height: 18, borderRadius: 6 }} />
               </View>
             </View>
+
+            <MasonrySkeleton isLight={isLight} count={6} />
           </ScrollView>
         </ThemedView>
       </SafeAreaView>
     );
   }
-
-  const activeRealIndex = featuredWallpapers.length > 0 ? featuredIndex % featuredWallpapers.length : 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -414,84 +448,35 @@ export default function HomeScreen() {
         <StatusBar style={isLight ? 'dark' : 'light'} />
         <Stack.Screen options={{ headerShown: false }} />
 
-        {/* Dynamic Floating Header */}
-        <View
-          style={[
-            styles.headerContainer,
-            {
-              backgroundColor: dynamicGlassBg,
-              borderColor: dynamicGlassBorder,
-            },
-          ]}
-        >
-          <View style={styles.headerBrand}>
-            <LinearGradient
-              colors={[paperTheme.colors.primary, isLight ? 'rgba(0, 0, 0, 0.15)' : 'rgba(255, 255, 255, 0.2)']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.logoGradientRing}
-            >
-              <Avatar.Image size={38} source={require('@/assets/images/shiori.png')} />
-            </LinearGradient>
-
-            <View style={styles.headerTextCol}>
-              <Text style={[styles.appTitle, { color: paperTheme.colors.onSurface }]}>
-                Shiori Wallpapers
-              </Text>
-
-              <View
-                style={[
-                  styles.subtitleBadge,
-                  {
-                    backgroundColor: dynamicBadgeBg,
-                    borderColor: dynamicBadgeBorder,
-                  },
-                ]}
-              >
-                <Star1 size={10} color={paperTheme.colors.primary} variant="Bold" />
-                <Text style={[styles.subtitleBadgeText, { color: dynamicSubtextColor }]}>
-                  Curated Aesthetics
-                </Text>
-              </View>
-            </View>
+        <View style={styles.header}>
+          <View>
+            <Text style={[styles.brandTitle, { color: paperTheme.colors.onSurface }]}>SHIORI</Text>
+            <Text style={[styles.brandSubtitle, { color: textMuted }]}>WALLPAPERS</Text>
           </View>
 
-          <View style={styles.actionGroup}>
+          <View style={styles.headerActions}>
             <TouchableOpacity
-              style={[
-                styles.glassIconButton,
-                {
-                  backgroundColor: dynamicBadgeBg,
-                  borderColor: dynamicBadgeBorder,
-                },
-              ]}
+              style={[styles.iconButton, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
               onPress={() => router.push('/explore')}
               activeOpacity={0.7}
             >
-              <SearchNormal1 size={18} color={dynamicIconColor} variant="Outline" />
+              <SearchNormal1 size={18} color={iconColor} variant="Outline" />
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[
-                styles.glassIconButton,
-                {
-                  backgroundColor: dynamicBadgeBg,
-                  borderColor: dynamicBadgeBorder,
-                },
-              ]}
+              style={[styles.iconButton, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
               onPress={() => setThemeModalVisible(true)}
               activeOpacity={0.7}
             >
-              <SunFog size={18} color={dynamicIconColor} variant="Outline" />
+              <SunFog size={18} color={iconColor} variant="Outline" />
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Theme Modal */}
         <Modal
           visible={themeModalVisible}
           transparent={true}
-          animationType="fade"
+          animationType="slide"
           onRequestClose={() => setThemeModalVisible(false)}
         >
           <TouchableOpacity
@@ -501,66 +486,74 @@ export default function HomeScreen() {
           >
             <View
               style={[
-                styles.modalContent,
+                styles.sheetContent,
                 {
                   backgroundColor: paperTheme.colors.elevation.level3,
-                  borderColor: dynamicGlassBorder,
+                  borderColor: subtleBorder,
+                  paddingBottom: Math.max(insets.bottom + 16, 24),
                 },
               ]}
               onStartShouldSetResponder={() => true}
             >
-              <Text style={[styles.modalTitle, { color: paperTheme.colors.onSurface }]}>
-                Choose Theme
+              <View style={[styles.sheetHandle, { backgroundColor: subtleBorder }]} />
+              <Text style={[styles.sheetTitle, { color: paperTheme.colors.onSurface }]}>
+                {t('home.chooseTheme')}
               </Text>
 
-              {[
-                { id: 'dark', label: 'Dark' },
-                { id: 'light', label: 'Light' },
-                { id: 'amoled', label: 'AMOLED' },
-              ].map((item) => {
-                const isSelected = theme === item.id;
-                return (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={[
-                      styles.themeOption,
-                      {
-                        backgroundColor: isSelected
-                          ? paperTheme.colors.primaryContainer
-                          : dynamicBadgeBg,
-                        borderColor: isSelected
-                          ? paperTheme.colors.primary
-                          : dynamicBadgeBorder,
-                      },
-                    ]}
-                    onPress={() => {
-                      setTheme(item.id as 'dark' | 'light' | 'amoled');
-                      setThemeModalVisible(false);
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <Text
+              <View style={styles.themeRow}>
+                {[
+                  { id: 'light', label: t('home.themes.light'), bg: '#FFFFFF', dot: '#0a7ea4' },
+                  { id: 'dark', label: t('home.themes.dark'), bg: '#1E1F22', dot: '#81D4FA' },
+                  { id: 'amoled', label: t('home.themes.amoled'), bg: '#000000', dot: '#81D4FA' },
+                ].map((item) => {
+                  const isSelected = theme === item.id;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
                       style={[
-                        styles.themeOptionText,
+                        styles.themeCard,
                         {
-                          color: isSelected
-                            ? paperTheme.colors.onPrimaryContainer
-                            : paperTheme.colors.onSurface,
+                          backgroundColor: isSelected ? paperTheme.colors.primaryContainer : surfaceBg,
+                          borderColor: isSelected ? paperTheme.colors.primary : subtleBorder,
                         },
                       ]}
+                      onPress={() => {
+                        setTheme(item.id as 'dark' | 'light' | 'amoled');
+                        setThemeModalVisible(false);
+                      }}
+                      activeOpacity={0.8}
                     >
-                      {item.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+                      <View
+                        style={[
+                          styles.themePreview,
+                          { backgroundColor: item.bg, borderColor: subtleBorder },
+                        ]}
+                      >
+                        <View style={[styles.themeDot, { backgroundColor: item.dot }]} />
+                      </View>
+                      <Text
+                        style={[
+                          styles.themeLabel,
+                          {
+                            color: isSelected
+                              ? paperTheme.colors.onPrimaryContainer
+                              : paperTheme.colors.onSurface,
+                          },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
           </TouchableOpacity>
         </Modal>
 
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={{ paddingBottom: tabBarHeight + 24 }}
+          contentContainerStyle={{ paddingBottom: scrollBottomPadding }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -571,227 +564,165 @@ export default function HomeScreen() {
             />
           }
         >
-          {/* Dynamic Categories Bar */}
-          <View style={styles.categoriesSection}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoriesScroll}>
-              {categories.map((category) => {
-                const isSelected = selectedCategory === category.id;
+          {heroWallpaper && (
+            <View style={styles.heroSection}>
+              <TouchableOpacity
+                style={[styles.heroCard, { borderColor: subtleBorder }]}
+                onPress={() => navigateToWallpaper(heroWallpaper.id)}
+                activeOpacity={0.92}
+              >
+                <Image
+                  source={{ uri: heroWallpaper.path || heroWallpaper.thumbs.large }}
+                  style={styles.heroImage}
+                />
+
+                <View style={styles.heroTopRow}>
+                  <View style={styles.heroStatsPill}>
+                    <Eye size={12} color="#FFFFFF" variant="Bold" />
+                    <Text style={styles.heroStatsText}>
+                      {formatCompactNumber(heroWallpaper.views)}
+                    </Text>
+                    <View style={styles.statsDivider} />
+                    <Heart size={12} color="#FF6B81" variant="Bold" />
+                    <Text style={styles.heroStatsText}>
+                      {formatCompactNumber(heroWallpaper.favorites)}
+                    </Text>
+                  </View>
+                </View>
+
+                <LinearGradient
+                  colors={['transparent', 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0.88)']}
+                  locations={[0.35, 0.68, 1]}
+                  style={styles.heroGradient}
+                >
+                  <View style={styles.heroFooterRow}>
+                    <View style={styles.heroInfo}>
+                      <Text style={styles.heroBadge}>DAILY SPOTLIGHT</Text>
+                      <Text style={styles.heroTitle}>{activeCollection.label}</Text>
+                      <View style={styles.heroMeta}>
+                        <Text style={styles.heroMetaText}>{heroWallpaper.resolution}</Text>
+                        <View style={styles.dotSeparator} />
+                        <Text style={styles.heroMetaText}>
+                          {heroWallpaper.category.toUpperCase()}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.heroCtaCircle}>
+                      <ArrowRight2 size={18} color="#FFFFFF" variant="Outline" />
+                    </View>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: paperTheme.colors.onSurface }]}>
+                Browse Collections
+              </Text>
+              <Text style={[styles.sectionCount, { color: textMuted }]}>
+                {COLLECTION_ITEMS.length} themes
+              </Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.collectionsScroll}
+            >
+              {COLLECTION_ITEMS.map((item) => {
+                const isSelected = selectedCategory === item.id;
                 return (
                   <TouchableOpacity
-                    key={category.id}
-                    onPress={() => setSelectedCategory(category.id)}
-                    activeOpacity={0.8}
+                    key={item.id}
+                    onPress={() => setSelectedCategory(item.id)}
+                    activeOpacity={0.85}
                     style={[
-                      styles.glassCategoryChip,
+                      styles.collectionCard,
                       {
-                        backgroundColor: isSelected
-                          ? paperTheme.colors.primary
-                          : dynamicBadgeBg,
-                        borderColor: isSelected
-                          ? paperTheme.colors.primary
-                          : dynamicBadgeBorder,
+                        borderColor: isSelected ? paperTheme.colors.primary : subtleBorder,
+                        borderWidth: isSelected ? 2 : 1,
                       },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.categoryText,
-                        {
-                          color: isSelected
-                            ? paperTheme.colors.onPrimary
-                            : paperTheme.colors.onSurface,
-                          opacity: isSelected ? 1 : 0.7,
-                        },
-                      ]}
+                    <Image source={{ uri: item.image }} style={styles.collectionImg} />
+                    <LinearGradient
+                      colors={['rgba(0,0,0,0.18)', 'rgba(0,0,0,0.72)']}
+                      style={styles.collectionGradient}
                     >
-                      {category.label}
-                    </Text>
+                      {isSelected && (
+                        <View style={styles.collectionCheck}>
+                          <TickCircle size={14} color={paperTheme.colors.primary} variant="Bold" />
+                        </View>
+                      )}
+                      <Text style={styles.collectionText}>{item.label}</Text>
+                    </LinearGradient>
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
           </View>
 
-          {/* Featured Showcase */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.titleRow}>
-                <Star size={18} color={paperTheme.colors.primary} variant="Bold" />
-                <Text style={[styles.sectionTitle, { color: paperTheme.colors.onSurface }]}>
-                  Featured Showcase
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => router.push('/explore')}
-                activeOpacity={0.7}
-                style={[styles.exploreIconBtn, { backgroundColor: dynamicBadgeBg }]}
-              >
-                <ArrowRight2 size={20} color={paperTheme.colors.primary} variant="Outline" />
-              </TouchableOpacity>
-            </View>
-
-            <FlatList
-              ref={featuredFlatListRef}
-              data={displayFeaturedWallpapers}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              renderItem={renderListCard}
-              contentContainerStyle={styles.horizontalList}
-              snapToInterval={SNAP_INTERVAL}
-              decelerationRate="fast"
-              snapToAlignment="start"
-              keyExtractor={(item) => item.virtualId || item.id}
-              onMomentumScrollEnd={onFeaturedScroll}
-              getItemLayout={(_, index) => ({
-                length: SNAP_INTERVAL,
-                offset: SNAP_INTERVAL * index,
-                index,
-              })}
-              initialNumToRender={4}
-              maxToRenderPerBatch={4}
-              windowSize={5}
-              removeClippedSubviews={true}
-            />
-
-            {/* Indicator */}
-            {featuredWallpapers.length > 0 && (
-              <View style={styles.indicatorContainer}>
-                {featuredWallpapers.map((_, index) => (
-                  <View
-                    key={index}
+          <View style={styles.feedHeader}>
+            <View style={styles.tabBar}>
+              {[
+                { id: 'trending', label: 'Trending' },
+                { id: 'fresh', label: 'Fresh' },
+                { id: 'top', label: 'Top Rated' },
+              ].map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <TouchableOpacity
+                    key={tab.id}
+                    onPress={() => setActiveTab(tab.id as FeedTab)}
                     style={[
-                      styles.indicatorDot,
-                      { backgroundColor: isLight ? 'rgba(0, 0, 0, 0.15)' : 'rgba(255, 255, 255, 0.2)' },
-                      index === activeRealIndex && [
-                        styles.indicatorDotActive,
-                        { backgroundColor: paperTheme.colors.primary },
-                      ],
+                      styles.tabItem,
+                      isActive && { borderBottomColor: paperTheme.colors.primary },
                     ]}
-                  />
-                ))}
-              </View>
-            )}
-          </View>
-
-          {/* Fresh Drops */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.titleRow}>
-                <Flash size={18} color={paperTheme.colors.primary} variant="Bold" />
-                <Text style={[styles.sectionTitle, { color: paperTheme.colors.onSurface }]}>
-                  Fresh Drops
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => router.push('/explore')}
-                activeOpacity={0.7}
-                style={[styles.exploreIconBtn, { backgroundColor: dynamicBadgeBg }]}
-              >
-                <ArrowRight2 size={20} color={paperTheme.colors.primary} variant="Outline" />
-              </TouchableOpacity>
-            </View>
-
-            <FlatList
-              data={latestWallpapers}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              renderItem={renderListCard}
-              contentContainerStyle={styles.horizontalList}
-              snapToInterval={SNAP_INTERVAL}
-              decelerationRate="fast"
-              snapToAlignment="start"
-              keyExtractor={(item) => item.id}
-            />
-          </View>
-
-          {/* Top Rated */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.titleRow}>
-                <Heart size={18} color={paperTheme.colors.primary} variant="Bold" />
-                <Text style={[styles.sectionTitle, { color: paperTheme.colors.onSurface }]}>
-                  Top Rated
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => router.push('/explore')}
-                activeOpacity={0.7}
-                style={[styles.exploreIconBtn, { backgroundColor: dynamicBadgeBg }]}
-              >
-                <ArrowRight2 size={20} color={paperTheme.colors.primary} variant="Outline" />
-              </TouchableOpacity>
-            </View>
-
-            <FlatList
-              data={topWallpapers}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              renderItem={renderListCard}
-              contentContainerStyle={styles.horizontalList}
-              snapToInterval={SNAP_INTERVAL}
-              decelerationRate="fast"
-              snapToAlignment="start"
-              keyExtractor={(item) => item.id}
-            />
-          </View>
-
-          {/* Grid View */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.titleRow}>
-                <Category size={18} color={paperTheme.colors.primary} variant="Bold" />
-                <Text style={[styles.sectionTitle, { color: paperTheme.colors.onSurface }]}>
-                  Discover More
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.gridContainer}>
-              {moreWallpapers.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[
-                    styles.gridCard,
-                    {
-                      backgroundColor: dynamicGlassBg,
-                      borderColor: dynamicGlassBorder,
-                    },
-                  ]}
-                  onPress={() => navigateToWallpaper(item.id)}
-                  activeOpacity={0.88}
-                >
-                  <Image source={{ uri: item.thumbs.large }} style={styles.cardImage} />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.8)']}
-                    style={styles.cardGradientCompact}
+                    activeOpacity={0.7}
                   >
-                    <View style={styles.glassBadgeContainerCompact}>
-                      <Text style={styles.badgeTextSmall}>{item.resolution}</Text>
-                    </View>
-                  </LinearGradient>
-                </TouchableOpacity>
-              ))}
+                    <Text
+                      style={[
+                        styles.tabText,
+                        {
+                          color: isActive ? paperTheme.colors.onSurface : textMuted,
+                          fontFamily: isActive ? 'Montserrat_700Bold' : 'Montserrat_500Medium',
+                        },
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
-
-            {hasMore && (
-              <TouchableOpacity
-                onPress={loadMoreWallpapers}
-                disabled={loadingMore}
-                activeOpacity={0.8}
-                style={[
-                  styles.glassLoadMoreBtn,
-                  {
-                    backgroundColor: dynamicBadgeBg,
-                    borderColor: dynamicBadgeBorder,
-                  },
-                ]}
-              >
-                <Text style={[styles.loadMoreText, { color: paperTheme.colors.onSurface }]}>
-                  {loadingMore ? 'Loading...' : 'Load More Wallpapers'}
-                </Text>
-              </TouchableOpacity>
-            )}
           </View>
+
+          {currentFeed.loading && currentFeed.items.length === 0 ? (
+            <MasonrySkeleton isLight={isLight} count={6} />
+          ) : (
+            <MasonryGrid
+              data={currentFeed.items}
+              onPressItem={navigateToWallpaper}
+              renderTopRight={renderFavoriteAction}
+              surfaceBg={surfaceBg}
+              subtleBorder={subtleBorder}
+            />
+          )}
+
+          {currentFeed.hasMore && !currentFeed.loading && (
+            <TouchableOpacity
+              onPress={loadMoreWallpapers}
+              disabled={loadingMore}
+              activeOpacity={0.8}
+              style={[styles.loadMoreButton, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
+            >
+              <Text style={[styles.loadMoreText, { color: paperTheme.colors.onSurface }]}>
+                {loadingMore ? t('common.loading') : 'Explore More'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       </ThemedView>
     </SafeAreaView>
@@ -799,238 +730,228 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  container: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  headerContainer: {
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
+  scrollView: { flex: 1 },
+
+  header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 4,
-    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 16,
+  },
+  brandTitle: {
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: FontSizes.h3 + 1,
+    letterSpacing: 1.8,
+    lineHeight: 24,
+  },
+  brandSubtitle: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 9,
+    letterSpacing: 2.6,
+    marginTop: 2,
+  },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  iconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
-  },
-  headerBrand: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  logoGradientRing: {
-    padding: 2,
-    borderRadius: 22,
-  },
-  headerTextCol: {
-    flexDirection: 'column',
-    gap: 2,
-  },
-  appTitle: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: FontSizes.h3,
-    letterSpacing: 0.8,
-    lineHeight: 22,
-  },
-  subtitleBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignSelf: 'flex-start',
-  },
-  subtitleBadgeText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 10,
-    letterSpacing: 0.3,
-  },
-  actionGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  glassIconButton: {
-    padding: 10,
-    borderRadius: 16,
-    borderWidth: 1,
+    justifyContent: 'center',
   },
 
-  /* Theme Modal */
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'flex-end',
   },
-  modalContent: {
-    width: '100%',
-    maxWidth: 300,
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    elevation: 10,
+  sheetContent: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: 1,
   },
-  modalTitle: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: FontSizes.h4,
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
     marginBottom: 16,
+  },
+  sheetTitle: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: FontSizes.h4,
+    marginBottom: 20,
     textAlign: 'center',
   },
-  themeOption: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginVertical: 4,
+  themeRow: { flexDirection: 'row', gap: 12 },
+  themeCard: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    gap: 10,
+  },
+  themePreview: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
     alignItems: 'center',
-  },
-  themeOptionText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: FontSizes.body,
-  },
-
-  /* Categories */
-  categoriesSection: {
-    marginVertical: 8,
-  },
-  categoriesScroll: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  glassCategoryChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  categoryText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: FontSizes.caption,
-  },
-
-  /* Section Styling */
-  section: {
-    paddingVertical: 12,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    marginBottom: 12,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  sectionTitle: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: FontSizes.h4,
-  },
-  exploreIconBtn: {
-    padding: 6,
-    borderRadius: 12,
-  },
-
-  /* Scroll Indicator */
-  indicatorContainer: {
-    flexDirection: 'row',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 12,
-    gap: 6,
   },
-  indicatorDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  indicatorDotActive: {
-    width: 18,
-    height: 6,
-    borderRadius: 3,
-  },
+  themeDot: { width: 14, height: 14, borderRadius: 7 },
+  themeLabel: { fontFamily: 'Montserrat_600SemiBold', fontSize: FontSizes.bodySmall },
 
-  /* Card Components */
-  cardImage: {
-    width: '100%',
-    height: '100%',
-  },
-  horizontalList: {
-    paddingHorizontal: 16,
-    gap: CARD_GAP,
-  },
-  listCard: {
-    width: LIST_CARD_WIDTH,
-    height: LIST_CARD_HEIGHT,
-    borderRadius: 18,
-    overflow: 'hidden',
-    borderWidth: 1,
-  },
-
-  /* Grid Layout */
-  gridContainer: {
+  heroSection: { marginHorizontal: 16, marginBottom: 22 },
+  heroCard: { height: HERO_HEIGHT, borderRadius: 24, overflow: 'hidden', borderWidth: 1 },
+  heroImage: { width: '100%', height: '100%' },
+  heroTopRow: { position: 'absolute', top: 14, right: 14, zIndex: 2 },
+  heroStatsPill: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    gap: 12,
-  },
-  gridCard: {
-    width: GRID_CARD_WIDTH,
-    height: GRID_CARD_HEIGHT,
-    borderRadius: 18,
-    overflow: 'hidden',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(0, 0, 0, 0.52)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
     borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
   },
-
-  /* Glass Overlays & Badges */
-  cardGradientCompact: {
+  heroStatsText: { color: '#FFFFFF', fontFamily: 'Montserrat_600SemiBold', fontSize: 10 },
+  statsDivider: {
+    width: 1,
+    height: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    marginHorizontal: 2,
+  },
+  heroGradient: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 60,
+    height: 165,
     justifyContent: 'flex-end',
-    padding: 8,
+    padding: 18,
   },
-  glassBadgeContainerCompact: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
+  heroFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  heroInfo: { flex: 1, gap: 5 },
+  heroBadge: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 9,
+    color: '#81D4FA',
+    letterSpacing: 1.8,
+  },
+  heroTitle: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: FontSizes.h3,
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
+  },
+  heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  heroMetaText: {
+    fontFamily: 'Montserrat_500Medium',
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.78)',
+  },
+  dotSeparator: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.4)',
+  },
+  heroCtaCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-  },
-  badgeTextSmall: {
-    color: '#FFF',
-    fontSize: 10,
-    fontFamily: 'Nunito-Bold',
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
-  /* Load More */
-  glassLoadMoreBtn: {
+  section: { marginBottom: 20 },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginBottom: 12,
+  },
+  sectionTitle: { fontFamily: 'Montserrat_700Bold', fontSize: FontSizes.h4, letterSpacing: 0.2 },
+  sectionCount: { fontFamily: 'Montserrat_500Medium', fontSize: 11 },
+  collectionsScroll: { paddingHorizontal: 20, gap: 12 },
+  collectionCard: { width: 126, height: 76, borderRadius: 16, overflow: 'hidden' },
+  collectionImg: { width: '100%', height: '100%' },
+  collectionGradient: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  collectionCheck: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    borderRadius: 10,
+    padding: 2,
+  },
+  collectionText: {
+    color: '#FFFFFF',
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 11,
+    textAlign: 'center',
+    letterSpacing: 0.2,
+  },
+
+  feedHeader: { paddingHorizontal: 20, marginBottom: 14 },
+  tabBar: {
+    flexDirection: 'row',
+    gap: 22,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(150, 150, 150, 0.12)',
+  },
+  tabItem: { paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabText: { fontSize: FontSizes.bodySmall + 1, letterSpacing: 0.2 },
+
+  cardFavBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    overflow: 'hidden',
+  },
+  cardFavBlur: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  loadMoreButton: {
     alignSelf: 'center',
-    marginTop: 20,
+    marginTop: 14,
     paddingVertical: 12,
-    paddingHorizontal: 28,
+    paddingHorizontal: 32,
     borderRadius: 24,
     borderWidth: 1,
   },
-  loadMoreText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: FontSizes.body,
-  },
+  loadMoreText: { fontFamily: 'Montserrat_600SemiBold', fontSize: FontSizes.bodySmall + 1 },
 } as const);

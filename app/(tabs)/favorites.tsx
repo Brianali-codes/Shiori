@@ -1,454 +1,334 @@
 import React, { useState, useCallback } from 'react';
-import { StyleSheet, View, FlatList, RefreshControl, ImageBackground, TouchableOpacity, Modal, Image, Dimensions } from 'react-native';
-import { Card, Text, ActivityIndicator, useTheme, IconButton, Button, Portal, FAB, Avatar } from 'react-native-paper';
+import {
+  StyleSheet,
+  View,
+  FlatList,
+  ScrollView,
+  RefreshControl,
+  TouchableOpacity,
+  Image,
+} from 'react-native';
+import { Text, useTheme } from 'react-native-paper';
 import { ThemedView } from '@/components/ThemedComponents';
-import { Stack, useRouter, useFocusEffect } from 'expo-router';
+import { MasonryGrid, MasonrySkeleton } from '@/components/MasonryGrid';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { WallpaperPreview } from '../services/wallhaven';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ArrowDown2, Heart, InfoCircle, CloseCircle, Trash, Grid3, Fatrows } from 'iconsax-react-nativejs';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
+import { useFavorites } from '@/contexts/FavoritesContext';
+import { Heart, Trash, Grid3, Fatrows, ArrowRight2 } from 'iconsax-react-nativejs';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
 import { FontSizes } from '@/constants/FontSizes';
-import { useThemeColors } from '@/hooks/useThemeColors';
-
-const { width, height } = Dimensions.get('window');
-
-const FAVORITES_STORAGE_KEY = '@shiori_favorites';
+import { useThemeContext } from '@/contexts/ThemeContext';
+import { useTranslation } from 'react-i18next';
 
 export default function FavoritesScreen() {
-  const [favorites, setFavorites] = useState<WallpaperPreview[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { t } = useTranslation();
+  const { favorites, loading, removeFavorite, refreshFavorites } = useFavorites();
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedWallpaper, setSelectedWallpaper] = useState<WallpaperPreview | null>(null);
-  const [previewVisible, setPreviewVisible] = useState(false);
   const [isGridLayout, setIsGridLayout] = useState(true);
-  const theme = useTheme();
-  const colors = useThemeColors();
-  const router = useRouter();
 
-  const loadFavorites = async () => {
-    try {
-      setLoading(true);
-      // Updated key here
-      const savedFavorites = await AsyncStorage.getItem(FAVORITES_STORAGE_KEY);
-      if (savedFavorites) {
-        const parsedFavorites = JSON.parse(savedFavorites);
-        setFavorites(parsedFavorites);
-      } else {
-        setFavorites([]);
-      }
-    } catch (error) {
-      console.error('Error loading favorites:', error);
-      setFavorites([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const theme = useTheme();
+  const { theme: appTheme } = useThemeContext();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  const isLight = appTheme === 'light';
+  const surfaceBg = isLight ? 'rgba(0, 0, 0, 0.035)' : 'rgba(255, 255, 255, 0.05)';
+  const subtleBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.08)';
+  const textMuted = isLight ? 'rgba(0, 0, 0, 0.5)' : 'rgba(255, 255, 255, 0.55)';
+  const iconColor = isLight ? theme.colors.onSurface : '#FFFFFF';
+
+  const floatingTabBarClearance = 56 + Math.max(insets.bottom + 8, 18) + 20;
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadFavorites();
+    await refreshFavorites();
     setRefreshing(false);
   };
 
-  const removeFromFavorites = async (id: string) => {
-    try {
-      const updatedFavorites = favorites.filter(wallpaper => wallpaper.id !== id);
-      // Updated key here
-      await AsyncStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(updatedFavorites));
-      setFavorites(updatedFavorites);
-    } catch (error) {
-      console.error('Error removing from favorites:', error);
-    }
-  };
-
-  const handleWallpaperPress = (wallpaper: WallpaperPreview) => {
-    router.push(`/wallpaper/${wallpaper.id}`);
-  };
-
-  const handleClosePreview = () => {
-    setPreviewVisible(false);
-    setSelectedWallpaper(null);
-  };
-
-  const handleDownload = () => {
-    if (selectedWallpaper) {
-      router.push(`/wallpaper/${selectedWallpaper.id}`);
-    }
-  };
-
-  const toggleLayout = () => {
-    setIsGridLayout(!isGridLayout);
-  };
-
-  // Re-read storage whenever the user tab-switches to this screen
-  useFocusEffect(
-    useCallback(() => {
-      loadFavorites();
-    }, [])
+  const navigateToWallpaper = useCallback(
+    (id: string) => router.push(`/wallpaper/${id}`),
+    [router]
   );
 
-  const renderFavorite = ({ item }: { item: WallpaperPreview }) => (
-    <TouchableOpacity 
-      style={isGridLayout ? styles.favoriteCardContainer : styles.listItemContainer}
-      onPress={() => handleWallpaperPress(item)}
-    >
-      <Card style={isGridLayout ? styles.favoriteCard : styles.listCard} mode="elevated">
-        <ImageBackground
-          source={{ uri: item.thumbs?.large || item.thumbs?.small || item.path }}
-          style={isGridLayout ? styles.favoriteImage : styles.listImage}
-          imageStyle={isGridLayout ? styles.favoriteImageStyle : styles.listImageStyle}
-        >
-          <LinearGradient
-            colors={['transparent', 'rgba(0,0,0,0.7)']}
-            style={isGridLayout ? styles.gradientOverlay : styles.listGradientOverlay}
-          >
-            <View style={isGridLayout ? styles.favoriteContent : styles.listContent}>
-              <View style={styles.favoriteInfo}>
-                <View style={styles.resolutionContainer}>
-                  <InfoCircle size={16} color="#FFFFFF" variant="Broken" />
-                  <Text style={[styles.resolution, { fontFamily: 'Nunito-Medium', fontSize: FontSizes.bodySmall }]}>
-                    {item.resolution}
-                  </Text>
-                </View>
-                <View style={styles.actions}>
-                  <IconButton
-                    icon={({ size, color }) => (
-                      <Trash size={size} color={color} variant="Broken" />
-                    )}
-                    size={20}
-                    onPress={() => removeFromFavorites(item.id)}
-                    style={styles.actionButton}
-                  />
-                  <IconButton
-                    icon={({ size, color }) => (
-                      <ArrowDown2 size={size} color={color} variant="Broken" />
-                    )}
-                    size={20}
-                    onPress={() => handleWallpaperPress(item)}
-                    style={styles.actionButton}
-                  />
-                </View>
-              </View>
-            </View>
-          </LinearGradient>
-        </ImageBackground>
-      </Card>
-    </TouchableOpacity>
-  );
-
-  const renderPreviewModal = () => (
-    <Portal>
-      <Modal
-        visible={previewVisible}
-        onDismiss={handleClosePreview}
-        style={styles.modalContainer}
+  const renderRemoveAction = useCallback(
+    (item: WallpaperPreview) => (
+      <TouchableOpacity
+        style={styles.removeBtn}
+        onPress={(e) => {
+          e.stopPropagation();
+          removeFavorite(item.id);
+        }}
+        activeOpacity={0.8}
       >
-        <View style={[styles.previewContainer, { backgroundColor: theme.colors.background }]}>
-          <TouchableOpacity 
-            style={styles.closeButton}
-            onPress={handleClosePreview}
-          >
-            <CloseCircle size={28} color={theme.colors.primary} variant="Broken" />
-          </TouchableOpacity>
-          
-          <Image
-            source={{ uri: selectedWallpaper?.path || selectedWallpaper?.thumbs?.original }}
-            style={styles.previewImage}
-            resizeMode="contain"
-          />
-          
-          <View style={styles.previewInfo}>
-            <Text style={[styles.previewResolution, { color: colors.text, fontFamily: 'Nunito-Bold', fontSize: FontSizes.h4 }]}>
-              {selectedWallpaper?.resolution}
-            </Text>
-            <Text style={[styles.previewSource, { color: colors.subtext, fontFamily: 'Nunito-Regular', fontSize: FontSizes.body }]}>
-              Source: Wallhaven
-            </Text>
-          </View>
-          
-          <FAB
-            icon={({ size, color }) => <ArrowDown2 size={size} color={color} variant="Broken" />}
-            label="Download"
-            style={styles.downloadButton}
-            onPress={handleDownload}
-          />
+        <BlurView intensity={28} tint="dark" style={styles.blurCircle}>
+          <Trash size={16} color="#FF6B81" variant="Outline" />
+        </BlurView>
+      </TouchableOpacity>
+    ),
+    [removeFavorite]
+  );
+
+  const renderListFavorite = useCallback(
+    ({ item }: { item: WallpaperPreview }) => (
+      <TouchableOpacity
+        style={[styles.listCard, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
+        onPress={() => navigateToWallpaper(item.id)}
+        activeOpacity={0.9}
+      >
+        <Image
+          source={{ uri: item.thumbs?.large || item.thumbs?.small || item.path }}
+          style={styles.listThumb}
+        />
+
+        <View style={styles.listBody}>
+          <Text style={[styles.listResolution, { color: theme.colors.onSurface }]}>
+            {item.resolution}
+          </Text>
+          <Text style={[styles.listMeta, { color: textMuted }]}>
+            {(item.category || 'General').toUpperCase()}
+          </Text>
+          {item.colors && item.colors.length > 0 && (
+            <View style={[styles.paletteRow, { marginTop: 8 }]}>
+              {item.colors.slice(0, 4).map((hex, idx) => (
+                <View key={`${item.id}-lc-${idx}`} style={[styles.paletteDot, { backgroundColor: hex }]} />
+              ))}
+            </View>
+          )}
         </View>
-      </Modal>
-    </Portal>
+
+        <View style={styles.listActions}>
+          <TouchableOpacity
+            style={[styles.listActionBtn, { backgroundColor: 'rgba(255, 107, 129, 0.12)' }]}
+            onPress={(e) => {
+              e.stopPropagation();
+              removeFavorite(item.id);
+            }}
+            activeOpacity={0.75}
+          >
+            <Trash size={17} color="#FF6B81" variant="Outline" />
+          </TouchableOpacity>
+          <ArrowRight2 size={16} color={textMuted} variant="Outline" />
+        </View>
+      </TouchableOpacity>
+    ),
+    [surfaceBg, subtleBorder, theme.colors.onSurface, textMuted, navigateToWallpaper, removeFavorite]
   );
 
   return (
-    <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ThemedView style={styles.container}>
-        <StatusBar style="auto" />
-        <Stack.Screen
-          options={{
-            title: 'Favorites',
-            headerShadowVisible: false,
-            headerTitleStyle: {
-              fontFamily: 'Nunito-Bold',
-              fontSize: FontSizes.h3
-            }
-          }}
-        />
+        <StatusBar style={isLight ? 'dark' : 'light'} />
+        <Stack.Screen options={{ headerShown: false }} />
 
-        {favorites.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Heart size={64} color={theme.colors.primary} variant="Broken" />
-            <Text style={[styles.emptyText, { fontFamily: 'Nunito-Bold', fontSize: FontSizes.h4 }]}>
-              No favorites yet
+        <View style={styles.header}>
+          <View>
+            <Text style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
+              {t('favorites.title').toUpperCase()}
             </Text>
-            <Text style={[styles.emptySubtext, { fontFamily: 'Nunito-Regular', fontSize: FontSizes.body }]}>
-              Start adding wallpapers to your favorites
+            <Text style={[styles.headerSubtitle, { color: textMuted }]}>
+              {t('favorites.savedCount', { count: favorites.length }).toUpperCase()}
             </Text>
-            <Button
-              mode="contained"
-              onPress={() => { router.replace('/explore'); }}
-              style={styles.exploreButton}
-              labelStyle={{ fontFamily: 'Nunito-Bold', fontSize: FontSizes.button }}
+          </View>
+
+          {favorites.length > 0 && (
+            <TouchableOpacity
+              style={[styles.iconButton, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
+              onPress={() => setIsGridLayout(!isGridLayout)}
+              activeOpacity={0.75}
             >
-              Explore Wallpapers
-            </Button>
-          </View>
-        ) : loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" />
-          </View>
-        ) : (
-          <>
-            <View style={styles.headerContainer}>
-              <View style={styles.headerRow}>
-                <Avatar.Image
-                  size={38}
-                  source={require('@/assets/images/shiori.png')}
-                />
-                <View style={styles.headerCol}>
-                  <Text style={[styles.appTitle, { fontFamily: 'Nunito-Bold', fontSize: FontSizes.h4 }]}>
-                    Favorites <Text style={[styles.subtitle, { fontFamily: 'Nunito-Regular', fontSize: FontSizes.body }]}>v1.0.0</Text>
-                  </Text>
-                  <Text style={[styles.subtitle, { fontFamily: 'Nunito-Regular', fontSize: FontSizes.bodySmall }]}>
-                    {favorites.length} {favorites.length === 1 ? 'wallpaper' : 'wallpapers'} saved
-                  </Text>
-                </View>
-              </View>
+              {isGridLayout ? (
+                <Fatrows size={18} color={iconColor} variant="Outline" />
+              ) : (
+                <Grid3 size={18} color={iconColor} variant="Outline" />
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
 
-              <View style={styles.glassIcons}>
-                <TouchableOpacity onPress={toggleLayout} style={styles.layoutButton}>
-                  {isGridLayout ? (
-                    <Fatrows size={20} color="#777" variant="Broken" />
-                  ) : (
-                    <Grid3 size={20} color="#777" variant="Broken" />
-                  )}
-                </TouchableOpacity>
-              </View>
+        {loading ? (
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: floatingTabBarClearance }}
+          >
+            <MasonrySkeleton isLight={isLight} count={6} />
+          </ScrollView>
+        ) : favorites.length === 0 ? (
+          <View style={[styles.emptyContainer, { paddingBottom: floatingTabBarClearance }]}>
+            <View style={[styles.emptyIconCircle, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}>
+              <Heart size={36} color={theme.colors.primary} variant="Broken" />
             </View>
-            
-            <FlatList
+            <Text style={[styles.emptyTitle, { color: theme.colors.onSurface }]}>
+              {t('favorites.emptyTitle')}
+            </Text>
+            <Text style={[styles.emptySubtext, { color: textMuted }]}>
+              {t('favorites.emptySubtitle')}
+            </Text>
+            <TouchableOpacity
+              style={[styles.exploreBtn, { backgroundColor: theme.colors.primary }]}
+              onPress={() => router.replace('/explore')}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.exploreBtnText, { color: theme.colors.onPrimary }]}>
+                {t('favorites.exploreButton')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : isGridLayout ? (
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: floatingTabBarClearance }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={[theme.colors.primary]}
+                tintColor={theme.colors.primary}
+              />
+            }
+          >
+            <MasonryGrid
               data={favorites}
-              renderItem={renderFavorite}
-              keyExtractor={(item) => item.id}
-              numColumns={isGridLayout ? 2 : 1}
-              key={isGridLayout ? 'grid' : 'list'}
-              contentContainerStyle={styles.favoritesList}
-              refreshControl={
-                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-              }
+              onPressItem={navigateToWallpaper}
+              renderTopRight={renderRemoveAction}
+              surfaceBg={surfaceBg}
+              subtleBorder={subtleBorder}
             />
-          </>
+          </ScrollView>
+        ) : (
+          <FlatList
+            data={favorites}
+            renderItem={renderListFavorite}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={[styles.listContent, { paddingBottom: floatingTabBarClearance }]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={[theme.colors.primary]}
+                tintColor={theme.colors.primary}
+              />
+            }
+          />
         )}
-        
-        {renderPreviewModal()}
       </ThemedView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  headerContainer: {
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
+
+  header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 20,
-    marginHorizontal: 15,
-    marginTop: 10,
+    paddingTop: 14,
+    paddingBottom: 16,
   },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  headerTitle: {
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: FontSizes.h3 + 1,
+    letterSpacing: 1.8,
+    lineHeight: 24,
   },
-  headerCol: {
-    marginLeft: 12,
+  headerSubtitle: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 9,
+    letterSpacing: 2.2,
+    marginTop: 2,
   },
-  appTitle: {
-    color: '#ffffff',
-    marginBottom: 2,
-  },
-  subtitle: {
-    color: '#777',
-  },
-  glassIcons: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    borderRadius: 20,
-    padding: 5,
+  iconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  layoutButton: {
-    padding: 4,
-  },
+
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    paddingHorizontal: 32,
   },
-  emptyText: {
-    marginTop: 16,
-    marginBottom: 8,
+  emptyIconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  emptyTitle: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: FontSizes.h4,
+    marginBottom: 6,
+    textAlign: 'center',
   },
   emptySubtext: {
-    opacity: 0.7,
+    fontFamily: 'Montserrat_500Medium',
+    fontSize: FontSizes.bodySmall,
     textAlign: 'center',
+    lineHeight: 20,
     marginBottom: 24,
   },
-  exploreButton: {
-    borderRadius: 16,
+  exploreBtn: {
+    paddingHorizontal: 28,
+    paddingVertical: 13,
+    borderRadius: 24,
   },
-  loadingContainer: {
-    flex: 1,
+  exploreBtnText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: FontSizes.bodySmall + 1,
+  },
+
+  removeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    overflow: 'hidden',
+  },
+  blurCircle: {
+    width: '100%',
+    height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  favoritesList: {
-    padding: 8,
-  },
-  favoriteCardContainer: {
-    flex: 1,
-    margin: 8,
-  },
-  favoriteCard: {
-    flex: 1,
-    borderRadius: 16,
-    overflow: 'hidden',
-    elevation: 4,
-  },
-  favoriteImage: {
-    aspectRatio: 1,
-    width: '100%',
-  },
-  favoriteImageStyle: {
-    borderRadius: 16,
-  },
-  gradientOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 80,
-    justifyContent: 'flex-end',
-  },
-  favoriteContent: {
-    padding: 12,
-  },
-  listItemContainer: {
-    marginHorizontal: 8,
-    marginVertical: 4,
-  },
+
+  listContent: { paddingHorizontal: 16, gap: 12 },
   listCard: {
-    borderRadius: 16,
-    overflow: 'hidden',
-    elevation: 4,
-  },
-  listImage: {
-    height: 120,
-    width: '100%',
-    flexDirection: 'row',
-  },
-  listImageStyle: {
-    borderRadius: 16,
-  },
-  listGradientOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 60,
-    justifyContent: 'flex-end',
-  },
-  listContent: {
-    padding: 12,
-  },
-  favoriteInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  resolutionContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  resolution: {
-    color: '#FFFFFF',
-    opacity: 0.9,
-    marginLeft: 4,
-  },
-  actions: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    padding: 10,
     borderRadius: 20,
-    padding: 4,
+    borderWidth: 1,
+    gap: 14,
   },
-  actionButton: {
-    margin: 0,
+  listThumb: { width: 72, height: 92, borderRadius: 14 },
+  listBody: { flex: 1 },
+  listResolution: { fontFamily: 'Montserrat_700Bold', fontSize: 14 },
+  listMeta: { fontFamily: 'Montserrat_600SemiBold', fontSize: 10, letterSpacing: 1.2, marginTop: 3 },
+  paletteRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  paletteDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
   },
-  modalContainer: {
-    flex: 1,
+  listActions: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 4 },
+  listActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.9)',
-  },
-  previewContainer: {
-    width: width * 0.9,
-    height: height * 0.8,
-    borderRadius: 16,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  closeButton: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    zIndex: 10,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    borderRadius: 20,
-    padding: 4,
-  },
-  previewImage: {
-    width: '100%',
-    height: '80%',
-  },
-  previewInfo: {
-    padding: 16,
-  },
-  previewResolution: {
-    marginBottom: 4,
-  },
-  previewSource: {
-    opacity: 0.7,
-  },
-  downloadButton: {
-    position: 'absolute',
-    bottom: 16,
-    right: 16,
-    borderRadius: 16,
   },
 });

@@ -30,6 +30,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/shiori.png",
+        "monochromeImage": "./assets/images/adaptive-icon-monochrome.png",
         "backgroundColor": "#ffffff"
       },
       "package": "com.brianali.shiori",

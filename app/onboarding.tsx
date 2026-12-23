@@ -1,46 +1,43 @@
-import { StyleSheet, View, Dimensions, ScrollView, ActivityIndicator } from 'react-native';
-import { Text, Button, useTheme, Portal, Modal, Card } from 'react-native-paper';
-import Animated, { 
-  FadeIn, 
-  FadeOut, 
-  FadeInDown, 
-  FadeOutUp,
-  SlideInRight, 
-  SlideOutLeft,
+import {
+  StyleSheet,
+  View,
+  Dimensions,
+  ScrollView,
+  ActivityIndicator,
+  TouchableOpacity,
+  Modal,
+} from 'react-native';
+import { Text, useTheme } from 'react-native-paper';
+import Animated, {
+  FadeIn,
+  FadeInDown,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
   withSpring,
   withSequence,
-  withDelay,
   interpolate,
   Extrapolate,
-  runOnJS
 } from 'react-native-reanimated';
-import { memo, useState, useEffect, useCallback } from 'react';
+import { memo, useState, useEffect, useCallback, useMemo } from 'react';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
 import LottieView from 'lottie-react-native';
-import { 
-  ArrowRight2, 
-  Android,
+import {
+  ArrowRight2,
+  ArrowLeft2,
   DocumentText1,
   TickCircle,
-  CloseCircle,
   Heart,
-  Discover,
-  Category,
-  ShieldSecurity,
-  Star
+  Star,
+  Setting2,
 } from 'iconsax-react-nativejs';
-import { Platform } from 'react-native';
+import { useTranslation } from 'react-i18next';
 
-// Constants for version tracking - must match _layout.tsx
-const CURRENT_APP_VERSION = '1.0.0';
+const CURRENT_APP_VERSION = '1.0.1';
 const ONBOARDING_VERSION_KEY = 'onboardingCompletedForVersion';
 
 type AnimationName = 'welcome' | 'search' | 'document' | 'confetti';
@@ -56,73 +53,52 @@ type OnboardingStep = {
 
 const { width, height } = Dimensions.get('window');
 
-// Memoized animation component
 const LottieAnimation = memo(({ animationName }: { animationName: AnimationName }) => {
   const animations = {
     welcome: require('../assets/animations/welcome.json'),
     search: require('../assets/animations/search.json'),
     document: require('../assets/animations/document.json'),
-    confetti: require('../assets/animations/confetti.json')
+    confetti: require('../assets/animations/confetti.json'),
   };
 
-  return (
-    <LottieView
-      source={animations[animationName]}
-      autoPlay
-      loop
-      style={styles.lottie}
-    />
-  );
+  return <LottieView source={animations[animationName]} autoPlay loop style={styles.lottie} />;
 });
 
-// Memoized indicator component
-const StepIndicator = memo(({ active, index, total, theme }: { 
-  active: boolean, 
-  index: number, 
-  total: number,
-  theme: any 
-}) => {
-  const width = useSharedValue(active ? 28 : 8);
-  const opacity = useSharedValue(active ? 1 : 0.4);
+const StepIndicator = memo(({ active, theme }: { active: boolean; theme: any }) => {
+  const indicatorWidth = useSharedValue(active ? 28 : 8);
+  const opacity = useSharedValue(active ? 1 : 0.35);
   const scale = useSharedValue(active ? 1 : 0.85);
-  const translateY = useSharedValue(active ? 0 : 0);
-  
+
   useEffect(() => {
     if (active) {
       scale.value = withSequence(
         withTiming(1.15, { duration: 150 }),
         withTiming(1, { duration: 150 })
       );
-      width.value = withSpring(28, {
-        mass: 0.6,
-        damping: 10,
-        stiffness: 120,
-      });
+      indicatorWidth.value = withSpring(28, { mass: 0.6, damping: 10, stiffness: 120 });
       opacity.value = withTiming(1, { duration: 200 });
     } else {
       scale.value = withTiming(0.85, { duration: 200 });
-      width.value = withSpring(8, {
-        mass: 0.6,
-        damping: 10,
-        stiffness: 120
-      });
-      opacity.value = withTiming(0.4, { duration: 200 });
+      indicatorWidth.value = withSpring(8, { mass: 0.6, damping: 10, stiffness: 120 });
+      opacity.value = withTiming(0.35, { duration: 200 });
     }
-  }, [active]);
-  
+  }, [active, indicatorWidth, opacity, scale]);
+
   return (
     <View style={styles.indicatorContainer}>
       <Animated.View
         style={[
           styles.indicator,
           {
-            width: width,
-            opacity: opacity,
-            transform: [{ scale: scale }],
-            backgroundColor: active 
-              ? theme.colors.primary 
-              : theme.dark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(0, 0, 0, 0.15)',
-          }
+            width: indicatorWidth,
+            opacity,
+            transform: [{ scale }],
+            backgroundColor: active
+              ? theme.colors.primary
+              : theme.dark
+              ? 'rgba(255, 255, 255, 0.25)'
+              : 'rgba(0, 0, 0, 0.15)',
+          },
         ]}
       />
     </View>
@@ -130,6 +106,7 @@ const StepIndicator = memo(({ active, index, total, theme }: {
 });
 
 const OnboardingScreen = () => {
+  const { t } = useTranslation();
   const [loadingCheck, setLoadingCheck] = useState(true);
   const [currentStep, setCurrentStep] = useState(0);
   const [agreementVisible, setAgreementVisible] = useState(false);
@@ -139,7 +116,6 @@ const OnboardingScreen = () => {
   const [soundEffects, setSoundEffects] = useState(true);
   const [settingsVisible, setSettingsVisible] = useState(false);
 
-  const slideDirection = useSharedValue(1);
   const contentOpacity = useSharedValue(1);
   const contentScale = useSharedValue(1);
   const contentTranslateX = useSharedValue(0);
@@ -148,7 +124,10 @@ const OnboardingScreen = () => {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
-  // Check onboarding status on initial mount
+  const surfaceBg = theme.dark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.035)';
+  const subtleBorder = theme.dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.07)';
+  const textMuted = theme.dark ? 'rgba(255, 255, 255, 0.6)' : 'rgba(0, 0, 0, 0.55)';
+
   useEffect(() => {
     let isMounted = true;
     const checkOnboardingStatus = async () => {
@@ -161,100 +140,87 @@ const OnboardingScreen = () => {
       } catch (error) {
         console.error('Error reading onboarding status:', error);
       } finally {
-        if (isMounted) {
-          setLoadingCheck(false);
-        }
+        if (isMounted) setLoadingCheck(false);
       }
     };
 
     checkOnboardingStatus();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  const triggerHaptic = useCallback(() => {
-    if (hapticFeedback) {
-      console.log("Haptic feedback triggered");
-    }
-  }, [hapticFeedback]);
-
-  const playSound = useCallback((soundName: string) => {
-    if (soundEffects) {
-      console.log(`Playing sound: ${soundName}`);
-    }
-  }, [soundEffects]);
-
-  // Polished Modern Steps
-  const onboardingSteps: OnboardingStep[] = [
-    {
-      title: 'Welcome to Shiori',
-      subtitle: 'CURATED WALLPAPERS',
-      description: 'Immerse your screen in stunning artwork crafted by top artists worldwide. Fresh inspiration, daily.',
-      lottie: 'welcome',
-      gradientColors: theme.dark 
-        ? ['#0F0F12', '#1B1C2A'] as const
-        : ['#FFFFFF', '#F0F3F8'] as const
-    },
-    {
-      title: 'Discover & Personalize',
-      subtitle: 'INFINITE EXPLORATION',
-      description: 'Filter effortlessly by ultra-HD resolutions, rich color palettes, and curated collections.',
-      lottie: 'search',
-      gradientColors: theme.dark 
-        ? ['#0F0F12', '#122538'] as const
-        : ['#FFFFFF', '#EBF3FE'] as const
-    },
-    {
-      title: 'Terms of Service',
-      subtitle: 'TRANSPARENT & SECURE',
-      description: 'We respect your privacy. Review and accept our terms to establish your personalized space.',
-      lottie: 'document',
-      gradientColors: theme.dark 
-        ? ['#0F0F12', '#1E1B33'] as const
-        : ['#FFFFFF', '#F3F0FF'] as const,
-      showAgreement: true
-    },
-    {
-      title: "You're All Set!",
-      subtitle: 'READY TO ELEVATE',
-      description: 'Your setup is complete. Step inside and transform your mobile screen experience today.',
-      lottie: 'confetti',
-      gradientColors: theme.dark 
-        ? ['#0F0F12', '#0A2925'] as const
-        : ['#FFFFFF', '#E6F9F4'] as const
-    }
-  ];
+  const onboardingSteps: OnboardingStep[] = useMemo(
+    () => [
+      {
+        title: t('onboarding.step1Title'),
+        subtitle: t('onboarding.step1Subtitle'),
+        description: t('onboarding.step1Desc'),
+        lottie: 'welcome',
+        gradientColors: theme.dark
+          ? (['#0D0E12', '#171926'] as const)
+          : (['#FFFFFF', '#F2F5FA'] as const),
+      },
+      {
+        title: t('onboarding.step2Title'),
+        subtitle: t('onboarding.step2Subtitle'),
+        description: t('onboarding.step2Desc'),
+        lottie: 'search',
+        gradientColors: theme.dark
+          ? (['#0D0E12', '#102133'] as const)
+          : (['#FFFFFF', '#EDF4FE'] as const),
+      },
+      {
+        title: t('onboarding.step3Title'),
+        subtitle: t('onboarding.step3Subtitle'),
+        description: t('onboarding.step3Desc'),
+        lottie: 'document',
+        gradientColors: theme.dark
+          ? (['#0D0E12', '#1B182E'] as const)
+          : (['#FFFFFF', '#F4F1FF'] as const),
+        showAgreement: true,
+      },
+      {
+        title: t('onboarding.step4Title'),
+        subtitle: t('onboarding.step4Subtitle'),
+        description: t('onboarding.step4Desc'),
+        lottie: 'confetti',
+        gradientColors: theme.dark
+          ? (['#0D0E12', '#092420'] as const)
+          : (['#FFFFFF', '#EAF9F4'] as const),
+      },
+    ],
+    [t, theme.dark]
+  );
 
   const handleSkip = useCallback(async () => {
-    triggerHaptic();
-    playSound('skip');
     try {
       await AsyncStorage.setItem(ONBOARDING_VERSION_KEY, CURRENT_APP_VERSION);
     } catch (error) {
       console.error('Error setting AsyncStorage in handleSkip:', error);
     }
     router.replace('/(tabs)');
-  }, [triggerHaptic, playSound]);
+  }, []);
 
-  const transitionToNextStep = useCallback((nextStep: number) => {
-    setCurrentStep(nextStep);
-    setIsAnimating(false);
-    
-    backgroundProgress.value = withSequence(
-      withTiming(0.5, { duration: 150 }),
-      withTiming(1, { duration: 350 })
-    );
-    
-    contentOpacity.value = withTiming(1, { duration: 300 });
-    contentScale.value = withTiming(1, { duration: 300 });
-    contentTranslateX.value = withTiming(0, { duration: 300 });
-  }, [backgroundProgress, contentOpacity, contentScale, contentTranslateX]);
+  const transitionToNextStep = useCallback(
+    (nextStep: number) => {
+      setCurrentStep(nextStep);
+      setIsAnimating(false);
+
+      backgroundProgress.value = withSequence(
+        withTiming(0.5, { duration: 150 }),
+        withTiming(1, { duration: 350 })
+      );
+      contentOpacity.value = withTiming(1, { duration: 300 });
+      contentScale.value = withTiming(1, { duration: 300 });
+      contentTranslateX.value = withTiming(0, { duration: 300 });
+    },
+    [backgroundProgress, contentOpacity, contentScale, contentTranslateX]
+  );
 
   const handleNext = useCallback(async () => {
     if (isAnimating) return;
-    
-    triggerHaptic();
-    playSound('next');
-    
+
     if (currentStep === 2 && !agreementAccepted) {
       setAgreementVisible(true);
       return;
@@ -262,18 +228,12 @@ const OnboardingScreen = () => {
 
     if (currentStep < onboardingSteps.length - 1) {
       setIsAnimating(true);
-      slideDirection.value = 1;
-      
-      contentOpacity.value = withTiming(0, { duration: 250 });
-      contentScale.value = withTiming(0.95, { duration: 250 });
-      contentTranslateX.value = withTiming(-width * 0.15, { duration: 250 });
-      
-      setTimeout(() => {
-        transitionToNextStep(currentStep + 1);
-      }, 250);
+      contentOpacity.value = withTiming(0, { duration: 220 });
+      contentScale.value = withTiming(0.95, { duration: 220 });
+      contentTranslateX.value = withTiming(-width * 0.14, { duration: 220 });
+
+      setTimeout(() => transitionToNextStep(currentStep + 1), 220);
     } else {
-      triggerHaptic();
-      playSound('success');
       try {
         await AsyncStorage.setItem(ONBOARDING_VERSION_KEY, CURRENT_APP_VERSION);
       } catch (error) {
@@ -281,62 +241,48 @@ const OnboardingScreen = () => {
       }
       router.replace('/(tabs)');
     }
-  }, [currentStep, agreementAccepted, isAnimating, onboardingSteps.length, slideDirection, contentOpacity, contentScale, contentTranslateX, transitionToNextStep, triggerHaptic, playSound]);
+  }, [
+    currentStep,
+    agreementAccepted,
+    isAnimating,
+    onboardingSteps.length,
+    contentOpacity,
+    contentScale,
+    contentTranslateX,
+    transitionToNextStep,
+  ]);
 
   const handleBack = useCallback(() => {
     if (isAnimating || currentStep === 0) return;
-    
-    triggerHaptic();
-    playSound('back');
-    
+
     setIsAnimating(true);
-    slideDirection.value = -1;
-    
-    contentOpacity.value = withTiming(0, { duration: 250 });
-    contentScale.value = withTiming(0.95, { duration: 250 });
-    contentTranslateX.value = withTiming(width * 0.15, { duration: 250 });
-    
-    setTimeout(() => {
-      transitionToNextStep(currentStep - 1);
-    }, 250);
-  }, [currentStep, isAnimating, slideDirection, contentOpacity, contentScale, contentTranslateX, transitionToNextStep, triggerHaptic, playSound]);
+    contentOpacity.value = withTiming(0, { duration: 220 });
+    contentScale.value = withTiming(0.95, { duration: 220 });
+    contentTranslateX.value = withTiming(width * 0.14, { duration: 220 });
+
+    setTimeout(() => transitionToNextStep(currentStep - 1), 220);
+  }, [currentStep, isAnimating, contentOpacity, contentScale, contentTranslateX, transitionToNextStep]);
 
   const animatedContentStyle = useAnimatedStyle(() => ({
     opacity: contentOpacity.value,
-    transform: [
-      { scale: contentScale.value },
-      { translateX: contentTranslateX.value }
-    ]
+    transform: [{ scale: contentScale.value }, { translateX: contentTranslateX.value }],
   }));
 
   const animatedBackgroundStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      backgroundProgress.value,
-      [0, 0.5, 1],
-      [1, 0.8, 1],
-      Extrapolate.CLAMP
-    )
-  }));
-
-  const buttonScaleAnim = useSharedValue(1);
-  
-  const handlePressIn = useCallback(() => {
-    buttonScaleAnim.value = withTiming(0.96, { duration: 100 });
-  }, [buttonScaleAnim]);
-  
-  const handlePressOut = useCallback(() => {
-    buttonScaleAnim.value = withTiming(1, { duration: 100 });
-  }, [buttonScaleAnim]);
-  
-  const buttonAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: buttonScaleAnim.value }]
+    opacity: interpolate(backgroundProgress.value, [0, 0.5, 1], [1, 0.85, 1], Extrapolate.CLAMP),
   }));
 
   const canGoBack = currentStep > 0;
+  const isLastStep = currentStep === onboardingSteps.length - 1;
 
   if (loadingCheck) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.background }]}>
+      <View
+        style={[
+          styles.container,
+          { justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.background },
+        ]}
+      >
         <ActivityIndicator size="large" color={theme.colors.primary} />
       </View>
     );
@@ -345,7 +291,7 @@ const OnboardingScreen = () => {
   return (
     <View style={styles.container}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
-      
+
       <Animated.View style={[styles.backgroundContainer, animatedBackgroundStyle]}>
         <LinearGradient
           colors={onboardingSteps[currentStep].gradientColors}
@@ -353,410 +299,348 @@ const OnboardingScreen = () => {
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         />
-        
-        {theme.dark && (
-          <View style={styles.patternOverlay} pointerEvents="none">
-            {Array.from({ length: 8 }).map((_, rowIndex) => (
-              <View key={`row-${rowIndex}`} style={{ flexDirection: 'row' }}>
-                {Array.from({ length: 8 }).map((_, colIndex) => (
-                  <View 
-                    key={`dot-${rowIndex}-${colIndex}`} 
-                    style={{
-                      width: 2,
-                      height: 2,
-                      borderRadius: 1,
-                      backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                      margin: 24
-                    }}
-                  />
-                ))}
-              </View>
-            ))}
-          </View>
-        )}
       </Animated.View>
-      
-      <View style={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
-        {/* Header navigation */}
+
+      <View
+        style={[
+          styles.content,
+          { paddingTop: Math.max(insets.top + 12, 24), paddingBottom: Math.max(insets.bottom + 16, 24) },
+        ]}
+      >
+        {/* Top Bar */}
         <View style={styles.headerNav}>
           <View style={styles.headerLeft}>
-            {canGoBack && (
-              <Animated.View entering={FadeIn.duration(300)}>
-                <Button
-                  mode="text"
-                  onPress={handleBack}
-                  textColor={theme.dark ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.75)'}
-                  labelStyle={{ fontFamily: 'Nunito-SemiBold', fontSize: 14 }}
-                  icon={({ size, color }) => (
-                    <ArrowRight2 size={18} color={color} variant="Broken" style={{ transform: [{ rotate: '180deg' }] }} />
-                  )}
-                  compact
-                >
-                  Back
-                </Button>
-              </Animated.View>
+            {canGoBack ? (
+              <TouchableOpacity
+                style={[styles.navIconBtn, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
+                onPress={handleBack}
+                activeOpacity={0.75}
+              >
+                <ArrowLeft2 size={18} color={theme.colors.onSurface} variant="Outline" />
+              </TouchableOpacity>
+            ) : (
+              <Text style={[styles.brandMark, { color: theme.colors.onSurface }]}>SHIORI</Text>
             )}
           </View>
-          
-          <View style={styles.headerRight}>
-            <Animated.View entering={FadeIn.duration(300)}>
-              <Button
-                mode="text"
-                onPress={() => setSettingsVisible(true)}
-                textColor={theme.dark ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.75)'}
-                labelStyle={{ fontFamily: 'Nunito-SemiBold', fontSize: 14 }}
-                icon={({ size, color }) => (
-                  <DocumentText1 size={18} color={color} variant="Broken" />
-                )}
-                compact
-              >
-                Settings
-              </Button>
-            </Animated.View>
 
-            {currentStep < onboardingSteps.length - 1 && (
-              <Animated.View entering={FadeIn.duration(400)}>
-                <Button
-                  mode="text"
-                  onPress={handleSkip}
-                  textColor={theme.colors.primary}
-                  labelStyle={{ fontFamily: 'Nunito-Bold', fontSize: 14 }}
-                  compact
-                >
-                  Skip
-                </Button>
-              </Animated.View>
+          <View style={styles.headerRight}>
+            <TouchableOpacity
+              style={[styles.navIconBtn, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
+              onPress={() => setSettingsVisible(true)}
+              activeOpacity={0.75}
+            >
+              <Setting2 size={18} color={theme.colors.onSurface} variant="Outline" />
+            </TouchableOpacity>
+
+            {!isLastStep && (
+              <TouchableOpacity
+                style={[styles.skipBtn, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
+                onPress={handleSkip}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.skipText, { color: theme.colors.primary }]}>
+                  {t('common.skip')}
+                </Text>
+              </TouchableOpacity>
             )}
           </View>
         </View>
-        
-        {/* Main content */}
+
+        {/* Main Step Content */}
         <View style={styles.mainContentWrapper}>
-          <Animated.View 
-            style={[styles.mainContent, animatedContentStyle]}
-            entering={FadeIn.duration(400)}
-          >
+          <Animated.View style={[styles.mainContent, animatedContentStyle]} entering={FadeIn.duration(400)}>
             <View style={styles.animationContainer}>
               <LottieAnimation animationName={onboardingSteps[currentStep].lottie} />
             </View>
-            
-            <View style={[
-              styles.textContainer,
-              { 
-                backgroundColor: theme.dark 
-                  ? 'rgba(22, 22, 30, 0.75)' 
-                  : 'rgba(255, 255, 255, 0.85)',
-                borderColor: theme.dark 
-                  ? 'rgba(255, 255, 255, 0.08)' 
-                  : 'rgba(0, 0, 0, 0.05)',
-                borderWidth: 1
-              }
-            ]}>
-              <Text variant="labelMedium" style={[styles.subtitle, { color: theme.colors.primary }]}>
+
+            <View
+              style={[
+                styles.textCard,
+                {
+                  backgroundColor: theme.dark ? 'rgba(20, 21, 28, 0.78)' : 'rgba(255, 255, 255, 0.88)',
+                  borderColor: subtleBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.subtitle, { color: theme.colors.primary }]}>
                 {onboardingSteps[currentStep].subtitle}
               </Text>
 
-              <Text variant="headlineMedium" style={[styles.title, { 
-                color: theme.dark ? '#FFFFFF' : '#1A1A1A',
-                fontFamily: 'Nunito-Bold'
-              }]}>
+              <Text style={[styles.title, { color: theme.colors.onSurface }]}>
                 {onboardingSteps[currentStep].title}
               </Text>
-              
-              <Text variant="bodyLarge" style={[styles.description, {
-                color: theme.dark ? 'rgba(255, 255, 255, 0.75)' : 'rgba(0, 0, 0, 0.65)',
-                fontFamily: 'Nunito-Regular'
-              }]}>
+
+              <Text style={[styles.description, { color: textMuted }]}>
                 {onboardingSteps[currentStep].description}
               </Text>
-              
+
               {onboardingSteps[currentStep].showAgreement && !agreementAccepted && (
-                <Button
-                  mode="outlined"
+                <TouchableOpacity
+                  style={[styles.termsBtn, { borderColor: theme.colors.primary, backgroundColor: surfaceBg }]}
                   onPress={() => setAgreementVisible(true)}
-                  style={[styles.termsButton, { borderColor: theme.colors.primary }]}
-                  labelStyle={{ fontFamily: 'Nunito-Bold', fontSize: 13 }}
-                  icon={({ size, color }) => (
-                    <DocumentText1 size={18} color={color} variant="Broken" />
-                  )}
+                  activeOpacity={0.8}
                 >
-                  Review Terms & Conditions
-                </Button>
+                  <DocumentText1 size={16} color={theme.colors.primary} variant="Outline" />
+                  <Text style={[styles.termsBtnText, { color: theme.colors.primary }]}>
+                    {t('onboarding.reviewTerms')}
+                  </Text>
+                </TouchableOpacity>
               )}
-              
+
               {onboardingSteps[currentStep].showAgreement && agreementAccepted && (
                 <View style={styles.acceptedContainer}>
-                  <TickCircle
-                    size={20}
-                    color={theme.colors.primary}
-                    variant="Broken"
-                  />
-                  <Text style={{ color: theme.colors.primary, fontFamily: 'Nunito-Bold', fontSize: 13 }}>
-                    Terms Accepted
-                  </Text>
+                  <TickCircle size={18} color="#10B981" variant="Bold" />
+                  <Text style={styles.acceptedText}>{t('onboarding.termsAccepted')}</Text>
                 </View>
               )}
             </View>
           </Animated.View>
         </View>
-        
+
         {/* Footer */}
         <View style={styles.footer}>
           <View style={styles.indicators}>
             {onboardingSteps.map((_, index) => (
-              <StepIndicator
-                key={index}
-                active={currentStep === index}
-                index={index}
-                total={onboardingSteps.length}
-                theme={theme}
-              />
+              <StepIndicator key={index} active={currentStep === index} theme={theme} />
             ))}
           </View>
 
           <Animated.View entering={FadeInDown.delay(100).duration(300)}>
-            <Animated.View style={[styles.buttonContainer, buttonAnimStyle]}>
-              <Button
-                mode="contained"
-                onPress={handleNext}
-                onPressIn={handlePressIn}
-                onPressOut={handlePressOut}
-                style={[styles.button, { backgroundColor: theme.colors.primary }]}
-                contentStyle={styles.buttonContent}
-                labelStyle={{
-                  fontSize: 16,
-                  fontFamily: 'Nunito-Bold',
-                  letterSpacing: 0.3
-                }}
-                icon={({ size, color }) => 
-                  currentStep === onboardingSteps.length - 1 ? (
-                    <Star size={20} color={color} variant="Broken" />
-                  ) : (
-                    <ArrowRight2 size={20} color={color} variant="Broken" />
-                  )
-                }
-              >
-                {currentStep === onboardingSteps.length - 1 ? 'Get Started' : 'Continue'}
-              </Button>
-            </Animated.View>
+            <TouchableOpacity
+              style={[styles.primaryBtn, { backgroundColor: theme.colors.primary }]}
+              onPress={handleNext}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.primaryBtnText, { color: theme.colors.onPrimary }]}>
+                {isLastStep ? t('onboarding.getStarted') : t('common.continue')}
+              </Text>
+              {isLastStep ? (
+                <Star size={18} color={theme.colors.onPrimary} variant="Bold" />
+              ) : (
+                <ArrowRight2 size={18} color={theme.colors.onPrimary} variant="Outline" />
+              )}
+            </TouchableOpacity>
           </Animated.View>
-          
-          <Animated.View 
-            entering={FadeIn.delay(200).duration(400)}
-            style={styles.progressTextContainer}
-          >
-            <Text style={[styles.progressText, { 
-              color: theme.dark ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.4)',
-              fontFamily: 'Nunito-SemiBold'
-            }]}>
-              Step {currentStep + 1} of {onboardingSteps.length}
-            </Text>
-          </Animated.View>
+
+          <Text style={[styles.progressText, { color: textMuted }]}>
+            {t('onboarding.stepProgress', { current: currentStep + 1, total: onboardingSteps.length })}
+          </Text>
         </View>
       </View>
 
-      {/* Terms and Conditions Modal */}
-      <Portal>
-        <Modal
-          visible={agreementVisible}
-          onDismiss={() => setAgreementVisible(false)}
-          contentContainerStyle={[styles.modal, { backgroundColor: theme.colors.elevation.level3 }]}
+      {/* Terms Bottom Sheet */}
+      <Modal
+        visible={agreementVisible}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setAgreementVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.sheetOverlay}
+          activeOpacity={1}
+          onPress={() => setAgreementVisible(false)}
         >
-          <Card style={styles.modalCard}>
-            <Card.Title 
-              title="Terms & Conditions" 
-              titleStyle={{ fontFamily: 'Nunito-Bold', fontSize: 18 }}
-              left={(props) => <DocumentText1 size={24} color={theme.colors.primary} variant="Broken" />}
-            />
-            <Card.Content>
-              <ScrollView style={styles.agreementScroll} showsVerticalScrollIndicator={false}>
-                <Text style={{ 
-                  lineHeight: 22,
-                  fontFamily: 'Nunito-Regular',
-                  color: theme.colors.onSurface,
-                  fontSize: 14
-                }}>
-                  1. Acceptance of Terms{'\n\n'}
-                  By using Shiori, you agree to these terms and conditions. These terms apply to all users of the application.
-                  {'\n\n'}
-                  2. Wallpaper Content{'\n\n'}
-                  • All wallpapers are sourced from Wallhaven and are subject to their respective licenses.{'\n'}
-                  • Some wallpapers may require a Wallhaven API key to access.{'\n'}
-                  • Users must comply with content ratings and restrictions.
-                  {'\n\n'}
-                  3. User Responsibilities{'\n\n'}
-                  • You agree to use the app for personal, non-commercial purposes.{'\n'}
-                  • You will not attempt to circumvent any content restrictions.{'\n'}
-                  • You are responsible for any data charges incurred while using the app.
-                  {'\n\n'}
-                  4. Privacy & Data{'\n\n'}
-                  • We collect minimal data necessary for app functionality.{'\n'}
-                  • Your Wallhaven API key, if provided, is stored securely on your device.{'\n'}
-                  • We do not share any personal information with third parties.
-                  {'\n\n'}
-                  5. Content Restrictions{'\n\n'}
-                  • NSFW content requires age verification and a valid Wallhaven API key.{'\n'}
-                  • Users must comply with their local laws regarding content access.
-                  {'\n\n'}
-                  6. Changes to Terms{'\n\n'}
-                  We reserve the right to modify these terms at any time. Continued use of the app constitutes acceptance of any changes.
-                </Text>
-              </ScrollView>
-            </Card.Content>
-            <Card.Actions style={styles.modalActions}>
-              <Button 
+          <View
+            style={[
+              styles.sheetContent,
+              {
+                backgroundColor: theme.colors.elevation.level3,
+                borderColor: subtleBorder,
+                paddingBottom: Math.max(insets.bottom + 16, 26),
+              },
+            ]}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={[styles.sheetHandle, { backgroundColor: subtleBorder }]} />
+            <Text style={[styles.sheetTitle, { color: theme.colors.onSurface }]}>
+              {t('onboarding.termsTitle')}
+            </Text>
+
+            <ScrollView style={styles.agreementScroll} showsVerticalScrollIndicator={false}>
+              <Text style={[styles.termsBody, { color: theme.colors.onSurface }]}>
+                1. Acceptance of Terms{'\n\n'}
+                By using Shiori, you agree to these terms and conditions.{'\n\n'}
+                2. Wallpaper Content{'\n\n'}
+                All wallpapers are sourced from Wallhaven and are subject to their respective licenses.{'\n\n'}
+                3. Privacy & Data{'\n\n'}
+                We collect no tracking data. Your Wallhaven API key, if provided, is stored locally on your device.
+              </Text>
+            </ScrollView>
+
+            <View style={styles.sheetActionRow}>
+              <TouchableOpacity
+                style={[styles.sheetSecondaryBtn, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
                 onPress={() => setAgreementVisible(false)}
-                textColor={theme.colors.error}
-                labelStyle={{ fontFamily: 'Nunito-Bold' }}
-                icon={({ size, color }) => (
-                  <CloseCircle size={18} color={color} variant="Broken" />
-                )}
+                activeOpacity={0.8}
               >
-                Decline
-              </Button>
-              <Button 
-                mode="contained"
+                <Text style={[styles.sheetSecondaryText, { color: theme.colors.error }]}>
+                  {t('onboarding.decline')}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.sheetPrimaryBtn, { backgroundColor: theme.colors.primary }]}
                 onPress={() => {
                   setAgreementAccepted(true);
                   setAgreementVisible(false);
-                  triggerHaptic();
-                  playSound('success');
                 }}
-                style={{ backgroundColor: theme.colors.primary, borderRadius: 12 }}
-                labelStyle={{ fontFamily: 'Nunito-Bold' }}
-                icon={({ size, color }) => (
-                  <TickCircle size={18} color={color} variant="Broken" />
-                )}
+                activeOpacity={0.85}
               >
-                Accept
-              </Button>
-            </Card.Actions>
-          </Card>
-        </Modal>
-      </Portal>
-      
-      {/* Settings Modal */}
-      <Portal>
-        <Modal
-          visible={settingsVisible}
-          onDismiss={() => setSettingsVisible(false)}
-          contentContainerStyle={[styles.modal, { backgroundColor: theme.colors.elevation.level3 }]}
-        >
-          <Card style={styles.modalCard}>
-            <Card.Title 
-              title="Preferences" 
-              titleStyle={{ fontFamily: 'Nunito-Bold', fontSize: 18 }}
-            />
-            <Card.Content>
-              <View style={styles.settingsRow}>
-                <Text style={{ 
-                  fontFamily: 'Nunito-SemiBold',
-                  color: theme.colors.onSurface,
-                  fontSize: 15
-                }}>Haptic Feedback</Text>
-                <Button
-                  mode={hapticFeedback ? "contained" : "outlined"}
-                  onPress={() => setHapticFeedback(!hapticFeedback)}
-                  style={[styles.toggleButton, hapticFeedback ? { backgroundColor: theme.colors.primary } : {}]}
-                  labelStyle={{ fontFamily: 'Nunito-Bold' }}
-                  compact
-                >
-                  {hapticFeedback ? 'On' : 'Off'}
-                </Button>
-              </View>
-              
-              <View style={styles.settingsRow}>
-                <Text style={{ 
-                  fontFamily: 'Nunito-SemiBold',
-                  color: theme.colors.onSurface,
-                  fontSize: 15
-                }}>Sound Effects</Text>
-                <Button
-                  mode={soundEffects ? "contained" : "outlined"}
-                  onPress={() => setSoundEffects(!soundEffects)}
-                  style={[styles.toggleButton, soundEffects ? { backgroundColor: theme.colors.primary } : {}]}
-                  labelStyle={{ fontFamily: 'Nunito-Bold' }}
-                  compact
-                >
-                  {soundEffects ? 'On' : 'Off'}
-                </Button>
-              </View>
-              
-              <View style={styles.settingsInfo}>
-                <Heart size={18} color={theme.colors.primary} variant="Broken" />
-                <Text style={{ 
-                  fontFamily: 'Nunito-Regular',
-                  color: theme.colors.onSurfaceVariant,
-                  fontSize: 13,
-                  marginLeft: 10,
-                  flex: 1
-                }}>
-                  Settings will be applied across your Shiori experience.
+                <Text style={[styles.sheetPrimaryText, { color: theme.colors.onPrimary }]}>
+                  {t('onboarding.accept')}
                 </Text>
-              </View>
-            </Card.Content>
-            <Card.Actions style={styles.modalActions}>
-              <Button 
-                mode="contained"
-                onPress={() => setSettingsVisible(false)}
-                style={{ backgroundColor: theme.colors.primary, borderRadius: 12, width: '100%' }}
-                labelStyle={{ fontFamily: 'Nunito-Bold' }}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Preferences Bottom Sheet */}
+      <Modal
+        visible={settingsVisible}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setSettingsVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.sheetOverlay}
+          activeOpacity={1}
+          onPress={() => setSettingsVisible(false)}
+        >
+          <View
+            style={[
+              styles.sheetContent,
+              {
+                backgroundColor: theme.colors.elevation.level3,
+                borderColor: subtleBorder,
+                paddingBottom: Math.max(insets.bottom + 16, 26),
+              },
+            ]}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={[styles.sheetHandle, { backgroundColor: subtleBorder }]} />
+            <Text style={[styles.sheetTitle, { color: theme.colors.onSurface }]}>
+              {t('onboarding.preferences')}
+            </Text>
+
+            <View style={[styles.prefRow, { borderBottomColor: subtleBorder }]}>
+              <Text style={[styles.prefLabel, { color: theme.colors.onSurface }]}>
+                {t('onboarding.hapticFeedback')}
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.togglePill,
+                  {
+                    backgroundColor: hapticFeedback ? theme.colors.primary : surfaceBg,
+                    borderColor: hapticFeedback ? theme.colors.primary : subtleBorder,
+                  },
+                ]}
+                onPress={() => setHapticFeedback(!hapticFeedback)}
+                activeOpacity={0.8}
               >
-                Done
-              </Button>
-            </Card.Actions>
-          </Card>
-        </Modal>
-      </Portal>
+                <Text
+                  style={[
+                    styles.togglePillText,
+                    { color: hapticFeedback ? theme.colors.onPrimary : textMuted },
+                  ]}
+                >
+                  {hapticFeedback ? t('common.on') : t('common.off')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={[styles.prefRow, { borderBottomColor: subtleBorder }]}>
+              <Text style={[styles.prefLabel, { color: theme.colors.onSurface }]}>
+                {t('onboarding.soundEffects')}
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.togglePill,
+                  {
+                    backgroundColor: soundEffects ? theme.colors.primary : surfaceBg,
+                    borderColor: soundEffects ? theme.colors.primary : subtleBorder,
+                  },
+                ]}
+                onPress={() => setSoundEffects(!soundEffects)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.togglePillText,
+                    { color: soundEffects ? theme.colors.onPrimary : textMuted },
+                  ]}
+                >
+                  {soundEffects ? t('common.on') : t('common.off')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={[styles.settingsInfo, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}>
+              <Heart size={16} color={theme.colors.primary} variant="Bold" />
+              <Text style={[styles.settingsInfoText, { color: textMuted }]}>
+                {t('onboarding.settingsInfo')}
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.primaryBtn, { backgroundColor: theme.colors.primary, marginTop: 16 }]}
+              onPress={() => setSettingsVisible(false)}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.primaryBtnText, { color: theme.colors.onPrimary }]}>
+                {t('common.done')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  indicatorContainer: {
-    padding: 3,
-  },
-  indicator: {
-    height: 6,
-    borderRadius: 3,
-    marginHorizontal: 3,
-  },
-  backgroundContainer: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  background: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  patternOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 0.05,
-    backgroundColor: 'transparent',
-    justify: 'space-around',
-    alignItems: 'center',
-  },
-  content: {
-    flex: 1,
-    justifySpaceBetween: 'space-between',
-  },
+  container: { flex: 1 },
+  backgroundContainer: { ...StyleSheet.absoluteFillObject },
+  background: { ...StyleSheet.absoluteFillObject },
+  content: { flex: 1, justifyContent: 'space-between' },
+
+  /* Header */
   headerNav: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     minHeight: 44,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  headerLeft: { flexDirection: 'row', alignItems: 'center' },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMark: {
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: 16,
+    letterSpacing: 2.2,
   },
-  headerRight: {
-    flexDirection: 'row',
+  navIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
   },
+  skipBtn: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 12,
+  },
+
+  /* Step Body */
   mainContentWrapper: {
     flex: 1,
     paddingHorizontal: 20,
@@ -767,74 +651,76 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   animationContainer: {
-    height: height * 0.32,
-    width: width * 0.85,
+    height: height * 0.3,
+    width: width * 0.82,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
   },
-  lottie: {
-    width: '100%',
-    height: '100%',
-  },
-  textContainer: {
+  lottie: { width: '100%', height: '100%' },
+  textCard: {
     width: '100%',
     paddingVertical: 24,
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     borderRadius: 24,
+    borderWidth: 1,
     alignItems: 'center',
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.12,
-        shadowRadius: 16,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
   },
   subtitle: {
-    letterSpacing: 1.5,
-    fontSize: 11,
-    fontFamily: 'Nunito-Bold',
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 10,
+    letterSpacing: 1.8,
     textTransform: 'uppercase',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   title: {
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: 21,
+    lineHeight: 28,
     textAlign: 'center',
     marginBottom: 10,
-    fontSize: 22,
-    lineHeight: 28,
   },
   description: {
-    textAlign: 'center',
-    fontSize: 14,
+    fontFamily: 'Montserrat_500Medium',
+    fontSize: 13,
     lineHeight: 20,
-    marginBottom: 4,
-    paddingHorizontal: 6,
+    textAlign: 'center',
   },
-  termsButton: {
-    marginTop: 16,
+  termsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
     borderRadius: 14,
-    paddingVertical: 2,
+    borderWidth: 1,
+  },
+  termsBtnText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 12,
   },
   acceptedContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 14,
+    marginTop: 16,
     gap: 8,
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 14,
-    backgroundColor: 'rgba(0, 200, 120, 0.12)',
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
   },
+  acceptedText: {
+    color: '#10B981',
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 12,
+  },
+
+  /* Footer */
   footer: {
     width: '100%',
-    paddingHorizontal: 24,
-    paddingBottom: 8,
-    gap: 16,
+    paddingHorizontal: 20,
+    gap: 14,
   },
   indicators: {
     flexDirection: 'row',
@@ -842,74 +728,127 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  buttonContainer: {
-    alignItems: 'center',
-  },
-  button: {
-    borderRadius: 18,
-    width: '100%',
-    ...Platform.select({
-      android: {
-        elevation: 3,
-      },
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 6,
-      },
-    }),
-  },
-  buttonContent: {
+  indicatorContainer: { padding: 3 },
+  indicator: { height: 6, borderRadius: 3, marginHorizontal: 3 },
+  primaryBtn: {
     height: 52,
-    flexDirection: 'row-reverse',
-  },
-  progressTextContainer: {
+    borderRadius: 18,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: -4,
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryBtnText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 15,
+    letterSpacing: 0.3,
   },
   progressText: {
-    fontSize: 12,
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 11,
+    textAlign: 'center',
   },
-  modal: {
-    margin: 20,
-    borderRadius: 24,
-    overflow: 'hidden',
-    maxHeight: '80%',
+
+  /* Bottom Sheets */
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'flex-end',
   },
-  modalCard: {
-    borderRadius: 0,
-    elevation: 0,
-    backgroundColor: 'transparent',
+  sheetContent: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  sheetTitle: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 17,
+    textAlign: 'center',
+    marginBottom: 14,
   },
   agreementScroll: {
-    maxHeight: 360,
-    marginVertical: 12,
+    maxHeight: 280,
+    marginBottom: 18,
   },
-  modalActions: {
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  termsBody: {
+    fontFamily: 'Montserrat_400Regular',
+    fontSize: 13,
+    lineHeight: 21,
   },
-  settingsRow: {
+  sheetActionRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  sheetSecondaryBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetSecondaryText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 13,
+  },
+  sheetPrimaryBtn: {
+    flex: 1.3,
+    height: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetPrimaryText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 13,
+  },
+  prefRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(150, 150, 150, 0.15)',
   },
-  toggleButton: {
-    borderRadius: 14,
-    minWidth: 70,
+  prefLabel: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 14,
+  },
+  togglePill: {
+    minWidth: 64,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  togglePillText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 12,
   },
   settingsInfo: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 16,
     padding: 12,
-    backgroundColor: 'rgba(150, 150, 150, 0.08)',
     borderRadius: 14,
+    borderWidth: 1,
+    gap: 10,
+  },
+  settingsInfoText: {
+    fontFamily: 'Montserrat_500Medium',
+    fontSize: 12,
+    flex: 1,
+    lineHeight: 18,
   },
 });
 

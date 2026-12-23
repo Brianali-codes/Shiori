@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -11,12 +11,10 @@ import {
   Pressable,
 } from 'react-native';
 import {
-  Button,
   Text,
   TextInput,
   useTheme,
   ActivityIndicator,
-  Surface,
 } from 'react-native-paper';
 import {
   Message,
@@ -28,44 +26,58 @@ import {
   Clock,
   Send2,
   TickCircle,
-  CopySuccess,
+  ArrowLeft2,
 } from 'iconsax-react-nativejs';
 import * as ExpoClipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 
-import { useThemeColors } from '@/hooks/useThemeColors';
+import { ThemedView } from '@/components/ThemedComponents';
 import { useThemeContext } from '@/contexts/ThemeContext';
 import { FontSizes } from '@/constants/FontSizes';
+import { StatusBar } from 'expo-status-bar';
 
 const EMAIL_ADDRESS = 'brianali427@gmail.com';
 const GITHUB_ISSUES = 'https://github.com/brianali-codes/shiori/issues';
 const MAX_DESCRIPTION_LENGTH = 1000;
 
-const BUG_CATEGORIES = [
-  { id: 'crash', label: 'App Crash', icon: Warning2 },
-  { id: 'ui', label: 'UI Issue', icon: Star1 },
-  { id: 'feature', label: 'Feature Bug', icon: Message },
-  { id: 'performance', label: 'Performance', icon: Clock },
-  { id: 'other', label: 'Other', icon: InfoCircle },
-];
-
-const PRIORITY_LEVELS = [
-  { id: 'low', label: 'Low', color: '#10B981' },
-  { id: 'medium', label: 'Medium', color: '#F59E0B' },
-  { id: 'high', label: 'High', color: '#F97316' },
-  { id: 'critical', label: 'Critical', color: '#EF4444' },
-];
-
 export default function BugReportScreen() {
+  const { t } = useTranslation();
+  const router = useRouter();
   const theme = useTheme();
-  const colors = useThemeColors();
-  const { isDark, isAmoled } = useThemeContext();
+  const { theme: appTheme } = useThemeContext();
   const insets = useSafeAreaInsets();
 
-  // Floating tab bar clearance
-  const floatingTabBarClearance = 60 + Math.max(insets.bottom + 8, 18) + 16;
+  const isLight = appTheme === 'light';
+  const surfaceBg = isLight ? 'rgba(0, 0, 0, 0.035)' : 'rgba(255, 255, 255, 0.05)';
+  const subtleBorder = isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.08)';
+  const textMuted = isLight ? 'rgba(0, 0, 0, 0.5)' : 'rgba(255, 255, 255, 0.55)';
+  const iconBg = isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.08)';
+
+  const floatingTabBarClearance = 60 + Math.max(insets.bottom + 8, 18) + 24;
+
+  const bugCategories = useMemo(
+    () => [
+      { id: 'crash', label: t('bugReport.categories.crash'), icon: Warning2 },
+      { id: 'ui', label: t('bugReport.categories.ui'), icon: Star1 },
+      { id: 'feature', label: t('bugReport.categories.feature'), icon: Message },
+      { id: 'performance', label: t('bugReport.categories.performance'), icon: Clock },
+      { id: 'other', label: t('bugReport.categories.other'), icon: InfoCircle },
+    ],
+    [t]
+  );
+
+  const priorityLevels = useMemo(
+    () => [
+      { id: 'low', label: t('bugReport.priorities.low'), color: '#10B981' },
+      { id: 'medium', label: t('bugReport.priorities.medium'), color: '#F59E0B' },
+      { id: 'high', label: t('bugReport.priorities.high'), color: '#F97316' },
+      { id: 'critical', label: t('bugReport.priorities.critical'), color: '#EF4444' },
+    ],
+    [t]
+  );
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -78,27 +90,27 @@ export default function BugReportScreen() {
   const [isOpeningGitHub, setIsOpeningGitHub] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
-  const cardBackground = isDark || isAmoled ? theme.colors.elevation.level2 : theme.colors.surface;
-  const borderColor = isDark || isAmoled ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
+  const appVersion = Constants.expoConfig?.version || 'Unknown';
+  const deviceInfo = `${Platform.OS} ${Platform.Version}`;
 
   const showToast = (message: string) => {
     if (Platform.OS === 'android') {
       ToastAndroid.show(message, ToastAndroid.SHORT);
     } else {
-      Alert.alert('Info', message);
+      Alert.alert(t('common.info'), message);
     }
   };
 
   const handleCopyEmail = async () => {
     await ExpoClipboard.setStringAsync(EMAIL_ADDRESS);
-    showToast('Email address copied to clipboard');
+    showToast(t('bugReport.emailCopied'));
   };
 
   const handleCopyDeviceInfo = async () => {
     const deviceInfoText = `App Version: ${appVersion}\nDevice: ${deviceInfo}\nPlatform: ${Platform.OS} ${Platform.Version}`;
     await ExpoClipboard.setStringAsync(deviceInfoText);
     setIsCopied(true);
-    showToast('Device info copied to clipboard');
+    showToast(t('bugReport.deviceInfoCopied'));
     setTimeout(() => setIsCopied(false), 2000);
   };
 
@@ -109,8 +121,8 @@ export default function BugReportScreen() {
       if (canOpen) {
         await Linking.openURL(GITHUB_ISSUES);
       }
-    } catch (error) {
-      showToast('Could not open GitHub issues page');
+    } catch {
+      showToast(t('bugReport.githubOpenError'));
     } finally {
       setIsOpeningGitHub(false);
     }
@@ -126,43 +138,101 @@ export default function BugReportScreen() {
     setExpectedBehavior('');
   };
 
-  const handleSubmit = () => {
-    if (!title || !description || !selectedCategory) {
-      showToast('Please fill out all required fields');
+  const buildReportBody = () => {
+    const sections = [
+      `Category: ${selectedCategory}`,
+      `Priority: ${selectedPriority}`,
+      '',
+      'Description:',
+      description.trim(),
+    ];
+
+    if (stepsToReproduce.trim()) {
+      sections.push('', 'Steps to Reproduce:', stepsToReproduce.trim());
+    }
+    if (expectedBehavior.trim()) {
+      sections.push('', 'Expected Behavior:', expectedBehavior.trim());
+    }
+    if (email.trim()) {
+      sections.push('', `Reply Email: ${email.trim()}`);
+    }
+
+    sections.push('', '---', `App Version: ${appVersion}`, `Device: ${deviceInfo}`);
+    return sections.join('\n');
+  };
+
+  const handleSubmit = async () => {
+    if (!title.trim() || !description.trim() || !selectedCategory) {
+      showToast(t('bugReport.requiredFieldsError'));
       return;
     }
 
     setIsSubmitting(true);
+    const subject = `[Shiori ${selectedCategory.toUpperCase()}] ${title.trim()}`;
+    const body = buildReportBody();
+    const mailtoUrl = `mailto:${EMAIL_ADDRESS}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const githubIssueUrl = `${GITHUB_ISSUES}/new?title=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-    setTimeout(() => {
+    try {
+      const canOpenMail = await Linking.canOpenURL(mailtoUrl);
+      if (canOpenMail) {
+        await Linking.openURL(mailtoUrl);
+        resetForm();
+      } else {
+        Alert.alert(
+          t('bugReport.title'),
+          'No email app was found on this device. Open a pre-filled GitHub issue or copy the report instead?',
+          [
+            {
+              text: 'Copy Report',
+              onPress: async () => {
+                await ExpoClipboard.setStringAsync(`${subject}\n\n${body}`);
+                showToast(t('common.copied'));
+              },
+            },
+            {
+              text: 'GitHub Issue',
+              onPress: () => Linking.openURL(githubIssueUrl).catch(() => {}),
+            },
+            { text: t('common.cancel'), style: 'cancel' },
+          ]
+        );
+      }
+    } catch {
+      await Linking.openURL(githubIssueUrl).catch(() => showToast(t('bugReport.githubOpenError')));
+    } finally {
       setIsSubmitting(false);
-      Alert.alert(
-        'Report Sent',
-        'Thank you for helping us improve Shiori! Your bug report has been received.',
-        [
-          { text: 'Submit Another', onPress: resetForm },
-          { text: 'Done', style: 'cancel' },
-        ]
-      );
-    }, 1200);
+    }
   };
 
-  const appVersion = Constants.expoConfig?.version || 'Unknown';
-  const deviceInfo = `${Platform.OS} ${Platform.Version}`;
+  const isFormValid = Boolean(title && description && selectedCategory);
 
   return (
-    <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen
-          options={{
-            title: 'Report a Bug',
-            headerTitleStyle: {
-              fontFamily: 'Nunito-Bold',
-              fontSize: FontSizes.h3,
-            },
-            headerShadowVisible: false,
-          }}
-        />
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ThemedView style={styles.container}>
+        <StatusBar style={isLight ? 'dark' : 'light'} />
+        <Stack.Screen options={{ headerShown: false }} />
+
+        {/* Editorial Top Header */}
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <TouchableOpacity
+              style={[styles.backBtn, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}
+              onPress={() => router.back()}
+              activeOpacity={0.75}
+            >
+              <ArrowLeft2 size={18} color={theme.colors.onSurface} variant="Outline" />
+            </TouchableOpacity>
+            <View>
+              <Text style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
+                {t('bugReport.title').toUpperCase()}
+              </Text>
+              <Text style={[styles.headerSubtitle, { color: textMuted }]}>
+                FEEDBACK & DIAGNOSTICS
+              </Text>
+            </View>
+          </View>
+        </View>
 
         <ScrollView
           style={styles.scrollView}
@@ -172,29 +242,28 @@ export default function BugReportScreen() {
             { paddingBottom: floatingTabBarClearance },
           ]}
         >
-          {/* Header Banner */}
-          <Surface style={[styles.heroCard, { backgroundColor: cardBackground, borderColor }]} elevation={0}>
+          {/* Hero Banner */}
+          <View style={[styles.heroCard, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}>
             <View style={[styles.iconHeaderBg, { backgroundColor: theme.colors.primaryContainer }]}>
-              <InfoCircle size={26} color={theme.colors.primary} variant="Bold" />
+              <InfoCircle size={24} color={theme.colors.primary} variant="Bold" />
             </View>
             <View style={styles.heroTextContainer}>
               <Text style={[styles.heroTitle, { color: theme.colors.onSurface }]}>
-                Found an Issue?
+                {t('bugReport.heroTitle')}
               </Text>
-              <Text style={[styles.heroSubtitle, { color: theme.colors.onSurfaceVariant }]}>
-                Help us squash bugs by providing detailed feedback below.
+              <Text style={[styles.heroSubtitle, { color: textMuted }]}>
+                {t('bugReport.heroSubtitle')}
               </Text>
             </View>
-          </Surface>
+          </View>
 
-          {/* Main Form Section */}
-          <Surface style={[styles.card, { backgroundColor: cardBackground, borderColor }]} elevation={0}>
-            {/* Category Grid */}
-            <Text style={[styles.inputLabel, { color: theme.colors.onSurface }]}>
-              Category <Text style={{ color: theme.colors.error }}>*</Text>
+          {/* Main Form Card */}
+          <View style={[styles.card, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}>
+            <Text style={[styles.inputLabel, { color: textMuted }]}>
+              {t('bugReport.category').toUpperCase()} <Text style={{ color: theme.colors.error }}>*</Text>
             </Text>
             <View style={styles.categoryGrid}>
-              {BUG_CATEGORIES.map((category) => {
+              {bugCategories.map((category) => {
                 const IconComponent = category.icon;
                 const isSelected = selectedCategory === category.id;
                 return (
@@ -204,29 +273,23 @@ export default function BugReportScreen() {
                     style={({ pressed }) => [
                       styles.categoryCard,
                       {
-                        borderColor: isSelected
-                          ? theme.colors.primary
-                          : borderColor,
-                        backgroundColor: isSelected
-                          ? theme.colors.primaryContainer + '33'
-                          : isDark || isAmoled
-                          ? 'rgba(255, 255, 255, 0.03)'
-                          : 'rgba(0, 0, 0, 0.02)',
+                        borderColor: isSelected ? theme.colors.primary : subtleBorder,
+                        backgroundColor: isSelected ? theme.colors.primaryContainer : iconBg,
                         opacity: pressed ? 0.8 : 1,
                       },
                     ]}
                   >
                     <IconComponent
-                      size={20}
-                      color={isSelected ? theme.colors.primary : theme.colors.onSurfaceVariant}
-                      variant={isSelected ? 'Bold' : 'Linear'}
+                      size={17}
+                      color={isSelected ? theme.colors.primary : textMuted}
+                      variant={isSelected ? 'Bold' : 'Outline'}
                     />
                     <Text
                       style={[
                         styles.categoryText,
                         {
-                          color: isSelected ? theme.colors.primary : theme.colors.onSurfaceVariant,
-                          fontFamily: isSelected ? 'Nunito-Bold' : 'Nunito-Medium',
+                          color: isSelected ? theme.colors.primary : theme.colors.onSurface,
+                          fontFamily: isSelected ? 'Montserrat_700Bold' : 'Montserrat_500Medium',
                         },
                       ]}
                     >
@@ -237,36 +300,42 @@ export default function BugReportScreen() {
               })}
             </View>
 
-            {/* Priority Selection Bar */}
-            <Text style={[styles.inputLabel, { color: theme.colors.onSurface }]}>Priority Level</Text>
-            <View style={[styles.prioritySegmentContainer, { borderColor, backgroundColor: isDark || isAmoled ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }]}>
-              {PRIORITY_LEVELS.map((priority) => {
+            <Text style={[styles.inputLabel, { color: textMuted }]}>
+              {t('bugReport.priorityLevel').toUpperCase()}
+            </Text>
+            <View
+              style={[
+                styles.prioritySegmentContainer,
+                { borderColor: subtleBorder, backgroundColor: iconBg },
+              ]}
+            >
+              {priorityLevels.map((priority) => {
                 const isSelected = selectedPriority === priority.id;
                 return (
                   <TouchableOpacity
                     key={priority.id}
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                     onPress={() => setPriority(priority.id)}
                     style={[
                       styles.priorityItem,
-                      isSelected && [
-                        styles.priorityItemActive,
-                        { backgroundColor: priority.color + '22', borderColor: priority.color },
-                      ],
+                      isSelected && {
+                        backgroundColor: priority.color + '22',
+                        borderColor: priority.color,
+                      },
                     ]}
                   >
                     <View
                       style={[
                         styles.priorityDot,
-                        { backgroundColor: isSelected ? priority.color : theme.colors.outline },
+                        { backgroundColor: isSelected ? priority.color : textMuted },
                       ]}
                     />
                     <Text
                       style={[
                         styles.priorityText,
                         {
-                          color: isSelected ? priority.color : theme.colors.onSurfaceVariant,
-                          fontFamily: isSelected ? 'Nunito-Bold' : 'Nunito-Medium',
+                          color: isSelected ? priority.color : textMuted,
+                          fontFamily: isSelected ? 'Montserrat_700Bold' : 'Montserrat_500Medium',
                         },
                       ]}
                     >
@@ -277,21 +346,20 @@ export default function BugReportScreen() {
               })}
             </View>
 
-            {/* Input Fields */}
             <View style={styles.formFields}>
               <TextInput
-                label="Bug Title *"
+                label={t('bugReport.bugTitleLabel')}
                 value={title}
                 onChangeText={setTitle}
                 mode="outlined"
                 outlineStyle={styles.inputOutline}
                 style={styles.input}
-                placeholder="e.g. Wallpapers not loading on Wi-Fi"
+                placeholder={t('bugReport.bugTitlePlaceholder')}
               />
 
               <View>
                 <TextInput
-                  label="What happened? *"
+                  label={t('bugReport.descriptionLabel')}
                   value={description}
                   onChangeText={setDescription}
                   mode="outlined"
@@ -300,15 +368,15 @@ export default function BugReportScreen() {
                   maxLength={MAX_DESCRIPTION_LENGTH}
                   outlineStyle={styles.inputOutline}
                   style={styles.input}
-                  placeholder="Describe what went wrong in detail..."
+                  placeholder={t('bugReport.descriptionPlaceholder')}
                 />
-                <Text style={[styles.charCount, { color: theme.colors.outline }]}>
+                <Text style={[styles.charCount, { color: textMuted }]}>
                   {description.length}/{MAX_DESCRIPTION_LENGTH}
                 </Text>
               </View>
 
               <TextInput
-                label="Steps to Reproduce (optional)"
+                label={t('bugReport.stepsLabel')}
                 value={stepsToReproduce}
                 onChangeText={setStepsToReproduce}
                 mode="outlined"
@@ -316,11 +384,11 @@ export default function BugReportScreen() {
                 numberOfLines={3}
                 outlineStyle={styles.inputOutline}
                 style={styles.input}
-                placeholder="1. Go to Explore tab&#10;2. Tap on 4K filter"
+                placeholder={t('bugReport.stepsPlaceholder')}
               />
 
               <TextInput
-                label="Expected Behavior (optional)"
+                label={t('bugReport.expectedLabel')}
                 value={expectedBehavior}
                 onChangeText={setExpectedBehavior}
                 mode="outlined"
@@ -328,116 +396,174 @@ export default function BugReportScreen() {
                 numberOfLines={2}
                 outlineStyle={styles.inputOutline}
                 style={styles.input}
-                placeholder="What did you expect to happen?"
+                placeholder={t('bugReport.expectedPlaceholder')}
               />
 
               <TextInput
-                label="Your Email (optional)"
+                label={t('bugReport.emailLabel')}
                 value={email}
                 onChangeText={setEmail}
                 mode="outlined"
                 outlineStyle={styles.inputOutline}
                 style={styles.input}
-                placeholder="For follow-up updates"
+                placeholder={t('bugReport.emailPlaceholder')}
                 keyboardType="email-address"
               />
             </View>
 
-            {/* Submit Action Button */}
-            <Button
-              mode="contained"
+            <TouchableOpacity
+              style={[
+                styles.submitBtn,
+                {
+                  backgroundColor: isFormValid ? theme.colors.primary : iconBg,
+                  opacity: isSubmitting ? 0.7 : 1,
+                },
+              ]}
               onPress={handleSubmit}
-              style={styles.submitButton}
-              contentStyle={styles.submitButtonContent}
-              loading={isSubmitting}
-              disabled={isSubmitting || !title || !description || !selectedCategory}
-              icon={({ size, color }) => (
-                <Send2 size={size} color={color} variant="Bold" />
-              )}
+              disabled={isSubmitting || !isFormValid}
+              activeOpacity={0.85}
             >
-              Submit Bug Report
-            </Button>
-          </Surface>
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color={theme.colors.onPrimary} />
+              ) : (
+                <>
+                  <Send2
+                    size={18}
+                    color={isFormValid ? theme.colors.onPrimary : textMuted}
+                    variant="Bold"
+                  />
+                  <Text
+                    style={[
+                      styles.submitBtnText,
+                      { color: isFormValid ? theme.colors.onPrimary : textMuted },
+                    ]}
+                  >
+                    {t('bugReport.submit')}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
 
-          {/* Alternative Contact Section */}
-          <Surface style={[styles.card, { backgroundColor: cardBackground, borderColor }]} elevation={0}>
-            <Text style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
-              Alternative Reporting
+          {/* Alternative Reporting */}
+          <View style={[styles.card, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}>
+            <Text style={[styles.inputLabel, { color: textMuted, marginBottom: 12 }]}>
+              {t('bugReport.altReporting').toUpperCase()}
             </Text>
 
             <TouchableOpacity style={styles.contactRow} onPress={handleCopyEmail} activeOpacity={0.7}>
-              <View style={[styles.contactIconBg, { backgroundColor: theme.colors.primaryContainer }]}>
-                <Message size={18} color={theme.colors.primary} variant="Bold" />
+              <View style={[styles.contactIconBg, { backgroundColor: iconBg }]}>
+                <Message size={18} color={theme.colors.primary} variant="Outline" />
               </View>
               <View style={styles.contactTextContainer}>
-                <Text style={[styles.contactTitle, { color: theme.colors.onSurface }]}>Direct Email</Text>
-                <Text style={[styles.contactSubtitle, { color: theme.colors.onSurfaceVariant }]}>{EMAIL_ADDRESS}</Text>
+                <Text style={[styles.contactTitle, { color: theme.colors.onSurface }]}>
+                  {t('bugReport.directEmail')}
+                </Text>
+                <Text style={[styles.contactSubtitle, { color: textMuted }]}>{EMAIL_ADDRESS}</Text>
               </View>
-              <Copy size={18} color={theme.colors.outline} />
+              <Copy size={18} color={textMuted} />
             </TouchableOpacity>
 
+            <View style={[styles.rowDivider, { backgroundColor: subtleBorder }]} />
+
             <TouchableOpacity style={styles.contactRow} onPress={handleOpenGitHub} activeOpacity={0.7}>
-              <View style={[styles.contactIconBg, { backgroundColor: theme.colors.primaryContainer }]}>
-                <Document size={18} color={theme.colors.primary} variant="Bold" />
+              <View style={[styles.contactIconBg, { backgroundColor: iconBg }]}>
+                <Document size={18} color={theme.colors.primary} variant="Outline" />
               </View>
               <View style={styles.contactTextContainer}>
-                <Text style={[styles.contactTitle, { color: theme.colors.onSurface }]}>GitHub Issues</Text>
-                <Text style={[styles.contactSubtitle, { color: theme.colors.onSurfaceVariant }]}>Submit directly to repo</Text>
+                <Text style={[styles.contactTitle, { color: theme.colors.onSurface }]}>
+                  {t('bugReport.githubIssues')}
+                </Text>
+                <Text style={[styles.contactSubtitle, { color: textMuted }]}>
+                  {t('bugReport.githubSubtitle')}
+                </Text>
               </View>
               {isOpeningGitHub ? (
                 <ActivityIndicator size={18} color={theme.colors.primary} />
               ) : (
-                <InfoCircle size={18} color={theme.colors.outline} />
+                <InfoCircle size={18} color={textMuted} />
               )}
             </TouchableOpacity>
-          </Surface>
+          </View>
 
-          {/* Device Info Card */}
-          <Surface style={[styles.card, { backgroundColor: cardBackground, borderColor }]} elevation={0}>
+          {/* Diagnostic Context */}
+          <View style={[styles.card, { backgroundColor: surfaceBg, borderColor: subtleBorder }]}>
             <View style={styles.deviceHeader}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.onSurface, marginBottom: 0 }]}>
-                Diagnostic Context
+              <Text style={[styles.inputLabel, { color: textMuted, marginBottom: 0 }]}>
+                {t('bugReport.diagnosticContext').toUpperCase()}
               </Text>
-              <TouchableOpacity onPress={handleCopyDeviceInfo} style={styles.copyBadgeBtn} activeOpacity={0.7}>
+              <TouchableOpacity
+                onPress={handleCopyDeviceInfo}
+                style={styles.copyBadgeBtn}
+                activeOpacity={0.7}
+              >
                 {isCopied ? (
-                  <TickCircle size={16} color={theme.colors.primary} variant="Bold" />
+                  <TickCircle size={15} color={theme.colors.primary} variant="Bold" />
                 ) : (
-                  <Copy size={16} color={theme.colors.primary} />
+                  <Copy size={15} color={theme.colors.primary} />
                 )}
                 <Text style={[styles.copyBadgeText, { color: theme.colors.primary }]}>
-                  {isCopied ? 'Copied' : 'Copy'}
+                  {isCopied ? t('common.copied') : t('common.copy')}
                 </Text>
               </TouchableOpacity>
             </View>
 
             <View style={styles.badgeRow}>
-              <View style={[styles.infoBadge, { borderColor, backgroundColor: isDark || isAmoled ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }]}>
-                <Text style={[styles.infoBadgeText, { color: theme.colors.onSurfaceVariant }]}>
-                  App v{appVersion}
-                </Text>
+              <View style={[styles.infoBadge, { borderColor: subtleBorder, backgroundColor: iconBg }]}>
+                <Text style={[styles.infoBadgeText, { color: textMuted }]}>App v{appVersion}</Text>
               </View>
-              <View style={[styles.infoBadge, { borderColor, backgroundColor: isDark || isAmoled ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }]}>
-                <Text style={[styles.infoBadgeText, { color: theme.colors.onSurfaceVariant }]}>
-                  {deviceInfo}
-                </Text>
+              <View style={[styles.infoBadge, { borderColor: subtleBorder, backgroundColor: iconBg }]}>
+                <Text style={[styles.infoBadgeText, { color: textMuted }]}>{deviceInfo}</Text>
               </View>
             </View>
-          </Surface>
+          </View>
         </ScrollView>
-      </View>
+      </ThemedView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
+  scrollView: { flex: 1 },
+
+  /* Header */
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
   },
-  scrollView: {
-    flex: 1,
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: FontSizes.h4 + 1,
+    letterSpacing: 1.5,
+  },
+  headerSubtitle: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 9,
+    letterSpacing: 2,
+    marginTop: 2,
+  },
+
   scrollContent: {
-    padding: 16,
+    paddingHorizontal: 16,
     gap: 16,
   },
   heroCard: {
@@ -449,38 +575,32 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   iconHeaderBg: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  heroTextContainer: {
-    flex: 1,
-  },
+  heroTextContainer: { flex: 1 },
   heroTitle: {
-    fontSize: FontSizes.h4,
-    fontFamily: 'Nunito-Bold',
+    fontSize: 15,
+    fontFamily: 'Montserrat_700Bold',
   },
   heroSubtitle: {
-    fontSize: FontSizes.bodySmall,
-    fontFamily: 'Nunito-Medium',
+    fontSize: 12,
+    fontFamily: 'Montserrat_500Medium',
     marginTop: 2,
     lineHeight: 18,
   },
   card: {
     padding: 18,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
   },
-  sectionTitle: {
-    fontSize: FontSizes.h4,
-    fontFamily: 'Nunito-Bold',
-    marginBottom: 12,
-  },
   inputLabel: {
-    fontSize: FontSizes.bodySmall,
-    fontFamily: 'Nunito-Bold',
+    fontSize: 10,
+    fontFamily: 'Montserrat_700Bold',
+    letterSpacing: 1.4,
     marginBottom: 10,
   },
   categoryGrid: {
@@ -493,14 +613,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: 12,
     borderWidth: 1,
-    gap: 8,
+    gap: 7,
   },
-  categoryText: {
-    fontSize: FontSizes.bodySmall,
-  },
+  categoryText: { fontSize: 12 },
   prioritySegmentContainer: {
     flexDirection: 'row',
     borderRadius: 14,
@@ -516,43 +634,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 8,
     borderRadius: 10,
-    gap: 6,
+    gap: 5,
     borderWidth: 1,
     borderColor: 'transparent',
-  },
-  priorityItemActive: {
-    elevation: 1,
   },
   priorityDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
   },
-  priorityText: {
-    fontSize: 12,
-  },
-  formFields: {
-    gap: 4,
-  },
-  input: {
-    backgroundColor: 'transparent',
-  },
-  inputOutline: {
-    borderRadius: 14,
-  },
+  priorityText: { fontSize: 11 },
+  formFields: { gap: 6 },
+  input: { backgroundColor: 'transparent' },
+  inputOutline: { borderRadius: 14 },
   charCount: {
     textAlign: 'right',
-    fontSize: FontSizes.bodySmall,
+    fontFamily: 'Montserrat_500Medium',
+    fontSize: 11,
     marginTop: 4,
-    marginBottom: 8,
+    marginBottom: 6,
   },
-  submitButton: {
-    marginTop: 12,
-    borderRadius: 14,
+  submitBtn: {
+    marginTop: 14,
+    height: 50,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
-  submitButtonContent: {
-    paddingVertical: 6,
-    flexDirection: 'row-reverse',
+  submitBtnText: {
+    fontFamily: 'Montserrat_700Bold',
+    fontSize: 14,
   },
   contactRow: {
     flexDirection: 'row',
@@ -560,23 +673,26 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 12,
   },
+  rowDivider: {
+    height: 1,
+    marginLeft: 50,
+  },
   contactIconBg: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  contactTextContainer: {
-    flex: 1,
-  },
+  contactTextContainer: { flex: 1 },
   contactTitle: {
-    fontSize: FontSizes.body,
-    fontFamily: 'Nunito-Bold',
+    fontSize: 14,
+    fontFamily: 'Montserrat_600SemiBold',
   },
   contactSubtitle: {
-    fontSize: FontSizes.bodySmall,
-    fontFamily: 'Nunito-Medium',
+    fontSize: 12,
+    fontFamily: 'Montserrat_500Medium',
+    marginTop: 2,
   },
   deviceHeader: {
     flexDirection: 'row',
@@ -587,11 +703,11 @@ const styles = StyleSheet.create({
   copyBadgeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
   },
   copyBadgeText: {
-    fontSize: FontSizes.bodySmall,
-    fontFamily: 'Nunito-Bold',
+    fontSize: 12,
+    fontFamily: 'Montserrat_700Bold',
   },
   badgeRow: {
     flexDirection: 'row',
@@ -601,11 +717,11 @@ const styles = StyleSheet.create({
   infoBadge: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
   },
   infoBadgeText: {
-    fontSize: FontSizes.bodySmall,
-    fontFamily: 'Nunito-Medium',
+    fontSize: 11,
+    fontFamily: 'Montserrat_600SemiBold',
   },
 });
