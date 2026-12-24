@@ -1,20 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-/**
- * Option A (Recommended — zero rate limits, works with the GitHub Action below):
- *   https://raw.githubusercontent.com/Brianali-codes/<SHIORI_REPO>/main/latest.json
- *
- * Option B (Direct GitHub Releases API — zero extra files needed):
- *   https://api.github.com/repos/Brianali-codes/<SHIORI_REPO>/releases/latest
- */
 export const UPDATE_FEED_URL =
- 'https://raw.githubusercontent.com/Brianali-codes/shiori/main/latest.json';
+  'https://raw.githubusercontent.com/Brianali-codes/shiori/master/latest.json';
 
 const SKIPPED_VERSION_KEY = '@shiori_skipped_update_version_v1';
 
-// Reads directly from app.json (currently 1.1.0) so it stays in sync automatically
+// Reads directly from app.json so it stays in sync automatically
 export const CURRENT_APP_VERSION: string =
-  (require('../../app.json') as { expo?: { version?: string } })?.expo?.version ?? '1.1.0';
+  (require('../app.json') as { expo?: { version?: string } })?.expo?.version ?? '1.2.0';
 
 export interface AppUpdateInfo {
   latestVersion: string;
@@ -25,7 +18,7 @@ export interface AppUpdateInfo {
   forceUpdate?: boolean;
 }
 
-/** Returns true if `remote` is strictly newer than `local` (e.g. 1.2.0 > 1.1.0) */
+/** Returns true if `remote` is strictly newer than `local` (e.g. 1.2.0 > 1.0.0) */
 export function isNewerVersion(remote: string, local: string): boolean {
   const clean = (v: string) =>
     v
@@ -81,26 +74,21 @@ export async function skipUpdateVersion(version: string): Promise<void> {
 export async function checkForAppUpdate(
   options: { ignoreSkipped?: boolean } = {}
 ): Promise<AppUpdateInfo | null> {
-  if (!UPDATE_FEED_URL || UPDATE_FEED_URL.includes('<SHIORI_REPO>')) {
+  if (!UPDATE_FEED_URL) {
     return null;
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+  const timeout = setTimeout(() => controller.abort(), 10000);
 
   try {
-    const res = await fetch(UPDATE_FEED_URL, {
+    const res = await fetch(`${UPDATE_FEED_URL}?t=${Date.now()}`, {
       signal: controller.signal,
-      headers: {
-        Accept: 'application/json',
-        'Cache-Control': 'no-cache',
-      },
     });
     if (!res.ok) return null;
 
     const data = (await res.json()) as Record<string, unknown>;
 
-    // Supports both `latest.json` (`version`) and GitHub Releases API (`tag_name`)
     const rawVersion =
       typeof data.version === 'string'
         ? data.version
@@ -124,7 +112,6 @@ export async function checkForAppUpdate(
       if (skipped === latestVersion) return null;
     }
 
-    // Prefer direct .apk asset download link when using GitHub Releases API
     let downloadUrl =
       typeof data.downloadUrl === 'string'
         ? data.downloadUrl
@@ -167,7 +154,6 @@ export async function checkForAppUpdate(
       forceUpdate,
     };
   } catch {
-    // Offline or timed out — fail silently
     return null;
   } finally {
     clearTimeout(timeout);

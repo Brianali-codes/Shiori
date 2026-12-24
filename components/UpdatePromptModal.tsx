@@ -15,14 +15,9 @@ import {
   checkForAppUpdate,
   skipUpdateVersion,
   type AppUpdateInfo,
-} from '@/src/utils/updateChecker';
+} from '@/utils/updateChecker';
 
-interface UpdatePromptModalProps {
-  /** Pass false during onboarding or while AnimatedSplash is still running */
-  enabled?: boolean;
-}
-
-export function UpdatePromptModal({ enabled = true }: UpdatePromptModalProps) {
+export function UpdatePromptModal() {
   const theme = useTheme();
   const { isDark, isAmoled } = useThemeContext();
   const [update, setUpdate] = useState<AppUpdateInfo | null>(null);
@@ -36,19 +31,22 @@ export function UpdatePromptModal({ enabled = true }: UpdatePromptModalProps) {
   const borderCol = darkMode ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.08)';
 
   useEffect(() => {
-    if (!enabled) return;
-
     let mounted = true;
-    checkForAppUpdate().then((info) => {
-      if (mounted && info) {
-        setUpdate(info);
-      }
-    });
+
+    // Wait 2.3s so AnimatedSplash finishes cleanly without relying on onFinish()
+    const timer = setTimeout(() => {
+      checkForAppUpdate().then((info) => {
+        if (mounted && info) {
+          setUpdate(info);
+        }
+      });
+    }, 2300);
 
     return () => {
       mounted = false;
+      clearTimeout(timer);
     };
-  }, [enabled]);
+  }, []);
 
   if (!update) return null;
 
@@ -75,6 +73,7 @@ export function UpdatePromptModal({ enabled = true }: UpdatePromptModalProps) {
     <Modal
       visible
       transparent
+      statusBarTranslucent
       animationType="slide"
       onRequestClose={handleDismiss}
     >
@@ -94,16 +93,7 @@ export function UpdatePromptModal({ enabled = true }: UpdatePromptModalProps) {
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.titleCluster}>
-              <View style={[styles.iconBox, { backgroundColor: `${accent}20` }]}>
-                <Flash size={20} color={accent} variant="Bold" />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.title, { color: textPrimary }]}>
-                  Update Available
-                </Text>
-                <Text style={[styles.subtitle, { color: textMuted }]}>
-                  v{update.currentVersion} → v{update.latestVersion}
-                  {update.releaseDate ? ` · ${update.releaseDate}` : ''}
+              <View style={[styles.iconBox, { backgroundColor: `${accent}20` }]}> <Flash size={20} color={accent} variant="Bold" /> </View> <View style={{ flex: 1, gap: 2 }}> <Text style={[styles.title, { color: textPrimary }]}> Update Available </Text> <Text style={[styles.subtitle, { color: textMuted }]}> v{update.currentVersion} → v{update.latestVersion} {update.releaseDate ? ` · ${update.releaseDate}` : ''}
                 </Text>
               </View>
             </View>

@@ -414,7 +414,7 @@ export default function SettingsScreen() {
             <SettingsRow
               icon={<InfoCircle size={18} color={paperTheme.colors.primary} variant="Outline" />}
               title={t('settings.aboutShiori')}
-              subtitle="Version 1.1.0"
+              subtitle="Version 1.2.0"
               onPress={() => setAboutDialogVisible(true)}
               dividerColor={subtleBorder}
               iconBg={iconBg}
@@ -661,7 +661,7 @@ export default function SettingsScreen() {
             <Dialog.Content>
               <View style={{ alignItems: 'center', paddingVertical: 6 }}>
                 <Text style={{ fontFamily: 'Montserrat_600SemiBold', marginBottom: 6 }}>
-                  Version 1.1.0
+                  Version 1.2.0
                 </Text>
                 <Text
                   style={{

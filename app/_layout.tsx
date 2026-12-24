@@ -23,11 +23,11 @@ import { Colors } from '@/constants/Colors';
 import { initFontSize } from '@/services/fontSizeService';
 import { initAppLanguage } from '@/src/i18n';
 import { AnimatedSplash } from '@/components/AnimatedSplash';
-import { UpdatePromptModal } from '@/src/components/UpdatePromptModal';
+import { UpdatePromptModal } from '@/components/UpdatePromptModal';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const CURRENT_APP_VERSION = '1.0.1';
+const CURRENT_APP_VERSION = '1.2.0';
 const ONBOARDING_VERSION_KEY = 'onboardingCompletedForVersion';
 
 function NavigationRoot() {
@@ -180,7 +180,7 @@ function NavigationRoot() {
           </Stack>
         )}
 
-        <UpdatePromptModal enabled={splashDone && shouldShowOnboarding === false} />
+        {shouldShowOnboarding === false && <UpdatePromptModal />}
 
         {!splashDone && (
           <AnimatedSplash
