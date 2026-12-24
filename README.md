@@ -1,5 +1,6 @@
 <p align="center">
-  <img width="48" height="48" alt="Shiori Logo" src="https://github.com/user-attachments/assets/6d1d5d51-b47f-40c1-9940-7cf6fb8392d1" />
+  <img width="48" height="48" alt="Shiori Logo" src="https://github.com/user-attachments/assets/55866264-6223-4a71-aa3b-04891392a348" />
+  
 </p>
 
 <h1 align="center">Shiori</h1>
