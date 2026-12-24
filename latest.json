@@ -1,10 +1,29 @@
 {
   "version": "1.2.0",
   "releaseDate": "2026-12-24",
-  "downloadUrl": "https://github.com/Brianali-codes/Shiori/releases/latest",
+  "downloadUrl": "https://github.com/Brianali-codes/Shiori/releases/download/v1.2.0/shiori_v1.2.0.apk",
   "forceUpdate": false,
   "changelog": [
-    "Test update modal live from GitHub",
-    "Verified automatic latest.json hosting"
+    "Shiori v1.2.0 — Changelog",
+    "Whats New",
+    "Multi-Language Support (i18n): Added full localization infrastructure across Home, Explore, Favorites, Wallpaper Detail, Settings, Bug Report, and Onboarding, with a System Default option and instant in-app language switching.",
+    "Global Live-Synced Favorites (FavoritesContext): Unified favorites state backed by @shiori_favorites so hearts stay synced instantaneously across Home, Explore, Favorites, Wallpaper Detail, and Settings.",
+    "Quick-Favorite on Home: Added frosted-glass heart buttons directly onto Home masonry cards for one-tap saving.",
+    "Tappable Color Discovery: Tapping any hex swatch in a wallpaper's Color Palette now jumps directly to Explore pre-filtered by that exact color, complete with a removable active-color pill.",
+    "Google Photos–Style Split Dock & Global Shuffle: Redesigned the bottom navigation into a compact 56px frosted-glass tab pill paired with a detached circular Shuffle button (ShuffleModal) accessible from any tab.",
+    "Animated Launch Sequence & New App Icon: Added a one-shot fusing AnimatedSplash startup transition and generated updated adaptive launcher icons with Android 13+ monochrome themed icon support.",
+    "UI & UX Improvements",
+    "Editorial Masonry Grid (MasonryGrid): Replaced flat grids on Home and Favorites with an append-stable, responsive masonry layout featuring deterministic aspect blending, color-tinted loading placeholders, and staggered skeletons.",
+    "Typography & Sheet Overhaul: Standardized UI typography to Montserrat across screens and tab labels, and upgraded Theme, Language, Font Size, Filter, and Download Resolution pickers into cohesive slide-up bottom sheets.",
+    "Bug Report Screen Revamp: Rebuilt the Bug Report screen with bordered editorial cards, diagnostic context copy, and real submission routing via email and GitHub Issues.",
+    "Wallpaper Detail Layout Fix: Added explicit bottom-bar clearance below the Tags section on wallpaper/[id] so tags never sit behind the floating Download/Apply action bar.",
+    "Performance & API Fixes",
+    "Lazy Tab Loading: Home tabs (Trending, Fresh, Top Rated) now fetch on demand with independent per-tab pagination, cutting initial Wallhaven API requests by ~75%.",
+    "Fixed Sparse Home Feeds: Switched default Wallhaven ratio filtering from restrictive fixed ratios to portrait, expanded the Trending window to 1M, and added a minimum-result fallback so Home collections consistently populate a full masonry feed.",
+    "Web Preview Reliability: Added automatic CORS proxy routing and graceful sample wallpaper fallbacks for Expo Web previews while keeping Android/iOS requests 100% direct.",
+    "Build & Packaging Optimizations",
+    "ARM64-Only Production APKs: Locked release builds strictly to arm64-v8a via expo-build-properties, stripping armeabi-v7a, x86, and x86_64 binaries.",
+    "Aggressive APK Size Reduction: Enabled native .so library compression (useLegacyPackaging), R8 code minification (enableMinifyInReleaseBuilds), resource shrinking (enableShrinkResourcesInReleaseBuilds), and Hermes JS bundle compression (enableBundleCompression).",
+    "Expo SDK 54 & pnpm Cleanup: Pinned expo-localization and @react-native-community/netinfo to SDK 54–compatible versions, removed stray package-lock.json, and ensured /android stays ignored for clean EAS cloud prebuilds."
   ]
 }
