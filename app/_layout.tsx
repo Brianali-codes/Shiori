@@ -23,6 +23,7 @@ import { Colors } from '@/constants/Colors';
 import { initFontSize } from '@/services/fontSizeService';
 import { initAppLanguage } from '@/src/i18n';
 import { AnimatedSplash } from '@/components/AnimatedSplash';
+import { UpdatePromptModal } from '@/src/components/UpdatePromptModal';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -178,6 +179,8 @@ function NavigationRoot() {
             )}
           </Stack>
         )}
+
+        <UpdatePromptModal enabled={splashDone && shouldShowOnboarding === false} />
 
         {!splashDone && (
           <AnimatedSplash
