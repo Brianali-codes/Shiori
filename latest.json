@@ -1,11 +1,10 @@
 {
   "version": "1.2.0",
   "releaseDate": "2026-12-24",
-  "downloadUrl": "https://github.com/Brianali-codes/<SHIORI_REPO>/releases/latest",
+  "downloadUrl": "https://github.com/Brianali-codes/Shiori/releases/latest",
   "forceUpdate": false,
   "changelog": [
-    "Refreshed UI with global Montserrat typography",
-    "Added automatic in-app update checker with dynamic release notes",
-    "Performance improvements and bug fixes"
+    "Test update modal live from GitHub",
+    "Verified automatic latest.json hosting"
   ]
 }
