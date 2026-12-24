@@ -45,18 +45,6 @@ Shiori is a sleek, Material Design-inspired wallpaper application that allows us
 - **Customizable Settings**: Personalize your experience
 - **Beautiful icons and UI**: Experience simplicity an style all in one package.
 
----
-
-## Screenshots
-
-![1](https://github.com/user-attachments/assets/c74ce523-c15c-4324-bbe2-6c6059e6b677)
-![2](https://github.com/user-attachments/assets/44728fcb-bcca-41e9-923d-cd3a840ffafd)
-![3](https://github.com/user-attachments/assets/cbf4a9fb-b010-482b-85d2-98d9bca77426)
-![4](https://github.com/user-attachments/assets/a464fd50-f3c9-4726-b86b-c1671d518aa1)
-![5](https://github.com/user-attachments/assets/0bb26229-c0b1-49bc-ac29-7e945ae65ec6)
-
-
-
 ## App Structure
 
 ```
