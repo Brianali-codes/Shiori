@@ -1,0 +1,106 @@
+name: Update latest.json
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Test version (e.g. 1.2.0 to test popup, 1.1.0 to reset)"
+        required: true
+        default: "1.2.0"
+      download_url:
+        description: "Download URL (leave blank to use repo releases page)"
+        required: false
+        default: ""
+      changelog:
+        description: "Test changelog lines separated by | (pipe)"
+        required: false
+        default: "Test update modal live from GitHub|Verified automatic latest.json hosting"
+
+permissions:
+  contents: write
+
+jobs:
+  update-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Generate latest.json
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_URL: ${{ inputs.download_url }}
+          INPUT_CHANGELOG: ${{ inputs.changelog }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+            const release = event.release;
+
+            let version = "";
+            let releaseDate = new Date().toISOString().slice(0, 10);
+            let downloadUrl = "";
+            let forceUpdate = false;
+            let changelog = [];
+
+            if (release) {
+              version = String(release.tag_name || "").replace(/^v/i, "").trim();
+              releaseDate = String(release.published_at || new Date().toISOString()).slice(0, 10);
+              const rawBody = String(release.body || "");
+
+              changelog = rawBody
+                .split(/\r?\n/)
+                .map((line) => line.replace(/\[force\]/gi, "").replace(/^[-*•]\s*/, "").replace(/^#+\s*/, "").replace(/\*\*/g, "").replace(/`/g, "").trim())
+                .filter(Boolean);
+
+              const assets = Array.isArray(release.assets) ? release.assets : [];
+              const apkAsset = assets.find(
+                (a) => typeof a.name === "string" && a.name.endsWith(".apk") && a.browser_download_url
+              );
+
+              downloadUrl = apkAsset ? apkAsset.browser_download_url : release.html_url;
+              forceUpdate = /\[force\]/i.test(rawBody);
+            } else {
+              version = String(process.env.INPUT_VERSION || "1.1.0").replace(/^v/i, "").trim();
+              downloadUrl =
+                String(process.env.INPUT_URL || "").trim() || `${process.env.REPO_URL}/releases/latest`;
+              changelog = String(process.env.INPUT_CHANGELOG || "")
+                .split("|")
+                .map((s) => s.trim())
+                .filter(Boolean);
+            }
+
+            if (!version) {
+              console.error("Missing version.");
+              process.exit(1);
+            }
+
+            const manifest = {
+              version,
+              releaseDate,
+              downloadUrl,
+              forceUpdate,
+              changelog:
+                changelog.length > 0 ? changelog : ["Performance improvements and bug fixes."],
+            };
+
+            fs.writeFileSync("latest.json", JSON.stringify(manifest, null, 2) + "\n");
+            console.log("Generated latest.json:\n", JSON.stringify(manifest, null, 2));
+          '
+
+      - name: Commit and push latest.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest.json
+          if git diff --cached --quiet; then
+            echo "No changes to latest.json"
+          else
+            git commit -m "chore: update latest.json"
+            git push origin HEAD:${{ github.event.repository.default_branch }}
+          fi
