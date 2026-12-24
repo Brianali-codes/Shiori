@@ -279,7 +279,7 @@ export default function SettingsScreen() {
             <Text style={[styles.headerTitle, { color: paperTheme.colors.onSurface }]}>
               {t('settings.title').toUpperCase()}
             </Text>
-            <Text style={[styles.headerSubtitle, { color: textMuted }]}>SHIORI • V1.1.0</Text>
+            <Text style={[styles.headerSubtitle, { color: textMuted }]}>SHIORI • V1.2.0</Text>
           </View>
         </View>
 
